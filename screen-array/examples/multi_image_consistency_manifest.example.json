@@ -1,0 +1,44 @@
+{
+  "views": [
+    {
+      "name": "front-three-quarter",
+      "role": "fit",
+      "image": "../path/to/front.png",
+      "camera": {
+        "eye": [1.2, 1.1, 2.4],
+        "lookat": [0.0, 0.7, 0.0]
+      },
+      "score_mask": "../path/to/front-chair-silhouette-mask.png",
+      "occlusion_mask": "../path/to/front-occluded-leg-pixels.png",
+      "leg_landmarks": [
+        {
+          "world": [-0.35, 0.0, 0.42],
+          "pixel": [412, 718],
+          "visible": true
+        },
+        {
+          "world": [0.35, 0.0, 0.42],
+          "pixel": [680, 735],
+          "occluded": true
+        },
+        {
+          "world": [-0.35, 0.42, 0.42],
+          "pixel": [455, 522],
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "rear-holdout",
+      "role": "holdout",
+      "image": "../path/to/rear.png",
+      "camera": {
+        "eye": [-1.2, 1.1, -2.4],
+        "lookat": [0.0, 0.7, 0.0]
+      },
+      "score_mask": "../path/to/rear-chair-silhouette-mask.png",
+      "occlusion_mask": "../path/to/rear-occluded-leg-pixels.png",
+      "leg_landmarks": []
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+# t advances by @DT@ seconds. The digits of sample index select independent axes.
+Start -> Sample(floor(t/@DT@+0.5) @LEVELS@)
+Sample(i n) -> Coordinates(min(1,wrap(i,0,n)*@DT@) min(1,wrap(floor(i/n),0,n)*@DT@) min(1,wrap(floor(i/(n*n)),0,n)*@DT@))
+Coordinates(u v depth) ->
+    R walkerU (u u)
+    R walkerV (v v)
+    Light(ScreenKey type(Point) position(2*u-1 2*v-1 0.5+2*depth) lumens(900) range(10) shadow(off))
+    [ T(0 -0.5 0) S(2 1 0.2) I(Cube material(SOR_Screen) 1 1) ]
