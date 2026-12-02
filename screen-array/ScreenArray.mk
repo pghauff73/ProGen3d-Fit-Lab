@@ -6,6 +6,7 @@ SCREEN_FLAGS := -std=c++17 -O0 -w -ffunction-sections -fdata-sections $(COMMON_I
 build/screen/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(SCREEN_FLAGS) $(DEPFLAGS) -c $< -o $@
-screen-array: $(SCREEN_OBJECTS) build/screen/tools/sor_screen.o $(IMGUI_OBJS) $(C_OBJS)
+SCREEN_TOOL_OBJECTS := build/screen/tools/sor_screen.o build/screen/tools/ScreenArrayMultiImage.o
+screen-array: $(SCREEN_OBJECTS) $(SCREEN_TOOL_OBJECTS) $(IMGUI_OBJS) $(C_OBJS)
 	$(CXX) -Wl,--gc-sections -o $@ $^ $(SCREEN_LIBS) -lm -ldl -lpthread -lcrypto -lcurl
--include $(SCREEN_OBJECTS:.o=.d) build/screen/tools/sor_screen.d
+-include $(SCREEN_OBJECTS:.o=.d) $(SCREEN_TOOL_OBJECTS:.o=.d)

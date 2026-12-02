@@ -98,41 +98,128 @@ def leg_perspective_measure(camera, width, height, landmarks):
     }
 
 
-def run_view_fov_sweep(screen_array, scene, leg_model, material, view, image_path,
-                       score_mask_path, occlusion_mask_path, fov_min, fov_max,
-                       fov_step, env):
-    camera = view['camera']
-    command = [str(screen_array), str(scene), str(image_path), '1', '2', '1',
-               'forward', '0', '--camera', *map(str, camera['eye']),
-               *map(str, camera['lookat']), str(fov_min), '--mesh', str(leg_model),
-               material]
-    if score_mask_path:
-        command.extend(['--score-mask', str(score_mask_path)])
-    if occlusion_mask_path:
-        command.extend(['--occlusion-mask', str(occlusion_mask_path)])
-    command.extend(['--scores-only', '--fov-sweep', str(fov_min), str(fov_max), str(fov_step)])
-    process = subprocess.run(command, text=True, capture_output=True, check=True, env=env)
-    rows = [json.loads(line) for line in process.stdout.splitlines() if line.strip()]
-    expected_count = int(math.floor((fov_max - fov_min) / fov_step + 1e-10)) + 1
-    if len(rows) != expected_count:
-        raise RuntimeError(f"Expected {expected_count} FOV rows for {view['name']}; got {len(rows)}")
-    return {round(float(row['cameraModel']['verticalFovDegrees']), 5): row for row in rows}
+def run_multiview_fov_sweep(screen_array, hypotheses, leg_model, material, views,
+                            view_paths, fov_min, fov_max, fov_step, env,
+                            candidate_ranges=None, silhouette_weight=1.0,
+                            complexity_weight=0.01, pose_rgb_weight=0.01,
+                            fine_step=None):
+    batch_views = []
+    expected = {}
+    for view in views:
+        image, score_mask, occlusion_mask = view_paths[view['name']]
+        use_pose_search = view.get('camera_search') and view.get('role', 'fit') == 'fit'
+        search = view.get('camera_search', {}) if use_pose_search else {}
+        batch_view = {
+            'name': view['name'], 'role': view.get('role', 'fit'), 'image': str(image),
+            'camera': view['camera'], 'score_mask': str(score_mask) if score_mask else '',
+            'occlusion_mask': str(occlusion_mask) if occlusion_mask else '',
+            'leg_landmarks': view.get('leg_landmarks', []),
+        }
+        if use_pose_search:
+            batch_view['camera_search'] = search
+        batch_views.append(batch_view)
+        pose_count = int(search.get('pose_count', 0)) if use_pose_search else 1
+        for hypothesis in hypotheses:
+            expected[(hypothesis['name'], view['name'])] = pose_count
+    with tempfile.TemporaryDirectory(prefix='screen-array-batch-') as temporary_directory:
+        manifest_path = Path(temporary_directory) / 'batch.json'
+        batch_document = {
+            'mesh': str(leg_model), 'material': material, 'dt': 1, 'dimensions': 2,
+            'seed': 1, 'threshold': 0,
+            'fov': {'min': fov_min, 'max': fov_max, 'step': fov_step},
+            'score_policy': {'silhouette_weight': silhouette_weight,
+                             'complexity_weight': complexity_weight,
+                             'pose_rgb_weight': pose_rgb_weight},
+            'search_schedule': ({'minimum_fov': fov_min, 'maximum_fov': fov_max,
+                                 'coarse_step': fov_step, 'fine_step': fine_step}
+                                if fine_step is not None else None),
+            'candidates': [], 'views': batch_views,
+        }
+        for hypothesis in hypotheses:
+            candidate_min, candidate_max, candidate_step = (
+                candidate_ranges[hypothesis['name']] if candidate_ranges else
+                (fov_min, fov_max, fov_step))
+            batch_document['candidates'].append({
+                'name': hypothesis['name'], 'scene': str(hypothesis['scene']),
+                'complexity': hypothesis['complexity'] if hypothesis['complexity'] is not None else -1,
+                'fov': {'min': candidate_min, 'max': candidate_max, 'step': candidate_step},
+            })
+        manifest_path.write_text(json.dumps(batch_document, indent=2))
+        command = [str(screen_array), '--batch-manifest', str(manifest_path)]
+        process = subprocess.run(command, text=True, capture_output=True, check=True, env=env)
+    results = {}
+    native_selection = None
+    current_candidate = None
+    current_view = None
+    for line in process.stdout.splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if row.get('type') == 'batchSelection':
+            native_selection = row.get('ranked', [])
+            continue
+        if 'batchCandidate' in row and 'batchView' in row:
+            current_candidate = row['batchCandidate']
+            current_view = row['batchView']
+            continue
+        if (current_candidate, current_view) not in expected:
+            raise RuntimeError('screen-array batch returned a result before candidate/view markers')
+        fov = round(float(row['cameraModel']['verticalFovDegrees']), 5)
+        pose_index = int(row.get('cameraPoseIndex', 0))
+        results[(current_candidate, current_view, fov, pose_index)] = row
+    if fine_step is None:
+        for hypothesis in hypotheses:
+            candidate_min, candidate_max, candidate_step = (
+                candidate_ranges[hypothesis['name']] if candidate_ranges else
+                (fov_min, fov_max, fov_step))
+            fov_count = int(math.floor((candidate_max - candidate_min) / candidate_step + 1e-10)) + 1
+            for view in views:
+                pose_count = expected[(hypothesis['name'], view['name'])]
+                count = sum(key[0] == hypothesis['name'] and key[1] == view['name'] for key in results)
+                if count != fov_count * pose_count:
+                    raise RuntimeError(f'Expected {fov_count * pose_count} rows for {hypothesis["name"]}/{view["name"]}; got {count}')
+    if not native_selection:
+        raise RuntimeError('screen-array did not return a native candidate ranking')
+    return results, native_selection
 
 
-def candidate_score(rows, complexity, silhouette_weight, complexity_weight):
-    fit_rows = [row for row in rows if row['role'] == 'fit']
-    if not fit_rows:
-        raise ValueError('At least one view must have role=fit')
-    rgb_pixels = sum(row['visual_distance_pixels'] for row in fit_rows)
-    rgb_error = sum(row['visual_distance'] for row in fit_rows) / max(1, rgb_pixels)
-    ious = [row['silhouette_iou'] for row in fit_rows if row['silhouette_iou'] is not None]
-    mean_iou = statistics.mean(ious) if ious else None
-    silhouette_loss = (1.0 - mean_iou) if mean_iou is not None else 0.0
-    score = rgb_error + silhouette_weight * silhouette_loss + complexity_weight * complexity
-    return {'score': score, 'meanRgbError': rgb_error,
-            'meanFitSilhouetteIoU': mean_iou, 'silhouetteLoss': silhouette_loss,
-            'complexityPenalty': complexity_weight * complexity,
-            'fitViewNames': [row['name'] for row in fit_rows]}
+def camera_landmark_reprojection(camera_eye, camera_lookat, width, height, fov, landmarks):
+    eye = [float(x) for x in camera_eye]
+    look = [float(x) for x in camera_lookat]
+    forward = [look[i] - eye[i] for i in range(3)]
+    length = math.sqrt(sum(value * value for value in forward))
+    if length <= 1e-12:
+        return {'status': 'degenerate-camera-pose', 'used': 0, 'ignored': len(landmarks)}
+    forward = [value / length for value in forward]
+    up_hint = [0.0, 0.0, 1.0] if abs(forward[1]) > 0.9999 else [0.0, 1.0, 0.0]
+    right = [forward[1] * up_hint[2] - forward[2] * up_hint[1],
+             forward[2] * up_hint[0] - forward[0] * up_hint[2],
+             forward[0] * up_hint[1] - forward[1] * up_hint[0]]
+    right_length = math.sqrt(sum(value * value for value in right))
+    right = [value / right_length for value in right]
+    up = [right[1] * forward[2] - right[2] * forward[1],
+          right[2] * forward[0] - right[0] * forward[2],
+          right[0] * forward[1] - right[1] * forward[0]]
+    focal = height / (2 * math.tan(math.radians(fov) / 2))
+    residuals, ignored = [], 0
+    for landmark in landmarks:
+        if landmark.get('occluded', False) or not landmark.get('visible', True):
+            ignored += 1
+            continue
+        relative = [float(landmark['world'][i]) - eye[i] for i in range(3)]
+        depth = sum(relative[i] * forward[i] for i in range(3))
+        if depth <= 1e-6:
+            ignored += 1
+            continue
+        x = width / 2 + focal * sum(relative[i] * right[i] for i in range(3)) / depth
+        y = height / 2 - focal * sum(relative[i] * up[i] for i in range(3)) / depth
+        target = landmark['pixel']
+        residuals.append(math.hypot(x - float(target[0]), y - float(target[1])))
+    if not residuals:
+        return {'status': 'no-visible-landmarks', 'used': 0, 'ignored': ignored}
+    return {'status': 'measured', 'used': len(residuals), 'ignored': ignored,
+            'reprojectionRmsPixels': math.sqrt(sum(x * x for x in residuals) / len(residuals)),
+            'reprojectionMedianPixels': statistics.median(residuals)}
 
 
 def find_light_declaration(source, light_id):
@@ -275,6 +362,10 @@ def main():
     parser.add_argument('--fov-max', type=float, default=80.0)
     parser.add_argument('--fov-step', type=float, default=5.0)
     parser.add_argument('--silhouette-weight', type=float, default=0.25)
+    parser.add_argument('--pose-rgb-weight', type=float, default=0.05,
+                        help='Small RGB tie-break weight when selecting a per-view camera-helix pose')
+    parser.add_argument('--max-view-rgb-error', type=float, default=0.35,
+                        help='Flag a shared-light fit when any fit view exceeds this mean linear-RGB distance')
     parser.add_argument('--complexity-weight', type=float, default=0.002,
                         help='Penalty per active emitter in the shared light model')
     parser.add_argument('--env-registry', type=Path,
@@ -283,7 +374,8 @@ def main():
     if (args.camera_tolerance <= 0 or args.model_score_spread <= 0 or
             not 0 <= args.minimum_model_iou <= 1 or args.fov_min <= 0 or
             args.fov_max <= args.fov_min or args.fov_step <= 0 or
-            args.silhouette_weight < 0 or args.complexity_weight < 0):
+            args.silhouette_weight < 0 or args.complexity_weight < 0 or args.pose_rgb_weight < 0 or
+            args.max_view_rgb_error <= 0):
         parser.error('camera and leg tolerances must be positive; minimum IoU must be in [0, 1]')
 
     manifest = json.loads(args.manifest.read_text())
@@ -309,6 +401,12 @@ def main():
             parser.error(f"view {view['name']} camera coordinates must be finite")
         if math.dist(camera['eye'], camera['lookat']) <= 1e-9:
             parser.error(f"view {view['name']} camera eye and lookat must differ")
+        search = view.get('camera_search')
+        if search:
+            if int(search.get('pose_count', 0)) < 1 or float(search.get('camera_radius_start', 0)) <= 0:
+                parser.error(f"view {view['name']} camera_search needs pose_count >= 1 and camera_radius_start > 0")
+            if float(search.get('theta_step_degrees', 0)) == 0:
+                parser.error(f"view {view['name']} camera_search theta_step_degrees must be nonzero")
     leg_hash = sha256(args.leg_model)
     command_env = None
     if args.env_registry:
@@ -342,15 +440,13 @@ def main():
     for hypothesis in prepared_hypotheses:
         distinct_hypotheses.setdefault(hypothesis['sha256'], hypothesis)
     prepared_hypotheses = list(distinct_hypotheses.values())
+    seen_names = set()
+    for hypothesis in prepared_hypotheses:
+        if hypothesis['name'] in seen_names:
+            hypothesis['name'] = f"{hypothesis['name']}-{hypothesis['sha256'][:8]}"
+        seen_names.add(hypothesis['name'])
     if not prepared_hypotheses:
         parser.error('no shared-light hypotheses were supplied or generated')
-    fov_candidates = []
-    fov = args.fov_min
-    while fov <= args.fov_max + 1e-9:
-        fov_candidates.append(round(fov, 5))
-        fov += args.fov_step
-    fov_candidates = sorted(set(fov_candidates))
-
     view_paths = {}
     for view in views:
         image = manifest_path(view['image'])
@@ -359,63 +455,89 @@ def main():
         view_paths[view['name']] = (image, score_mask, occlusion_mask)
 
     rendered = {}
-    def render_hypothesis_sweep(hypothesis, minimum, maximum, step):
-        for view in views:
-            image, score_mask, occlusion_mask = view_paths[view['name']]
-            sweep = run_view_fov_sweep(args.screen_array.resolve(), hypothesis['scene'],
-                args.leg_model.resolve(), args.material, view, image, score_mask,
-                occlusion_mask, minimum, maximum, step, command_env)
-            for candidate_fov, row in sweep.items():
-                row.update({'name': view['name'], 'role': view.get('role', 'fit'),
-                            'meanRgbError': row['visual_distance'] / max(1, row['visual_distance_pixels']),
+    native_candidate_scores = {}
+    latest_native_ranking = []
+    def render_hypothesis_sweep(hypotheses_to_render, minimum, maximum, step,
+                                candidate_ranges=None, fine_step=None):
+        batch_rows, native_ranking = run_multiview_fov_sweep(args.screen_array.resolve(), hypotheses_to_render,
+            args.leg_model.resolve(), args.material, views, view_paths,
+            minimum, maximum, step, command_env, candidate_ranges,
+            args.silhouette_weight, args.complexity_weight, args.pose_rgb_weight,
+            fine_step)
+        latest_native_ranking.clear()
+        latest_native_ranking.extend(native_ranking)
+        by_name = {hypothesis['name']: hypothesis for hypothesis in hypotheses_to_render}
+        by_view = {view['name']: view for view in views}
+        for native_candidate in native_ranking:
+            candidate_name = native_candidate['candidate']
+            candidate_fov = round(float(native_candidate['fovDegrees']), 5)
+            hypothesis = by_name[candidate_name]
+            native_candidate_scores[(hypothesis['sha256'], candidate_fov)] = native_candidate
+            for native_view in native_candidate['views']:
+                view_name = native_view['name']
+                row = native_view['metrics']
+                pose_index = int(row.get('cameraPoseIndex', 0))
+                view = by_view[view_name]
+                _, score_mask, occlusion_mask = view_paths[view_name]
+                row.update({'name': view_name, 'role': view.get('role', 'fit'),
+                            'meanRgbError': row['mean_linear_rgb_error'],
+                            'rgbPixelCoverage': row['rgb_pixel_coverage'],
                             'legLandmarkCount': len(view.get('leg_landmarks', [])),
+                            'cameraPoseSource': 'camera_helix_search' if view.get('camera_search') and view.get('role', 'fit') == 'fit' else 'manifest_initial',
                             'occlusionMaskSource': str(occlusion_mask) if occlusion_mask else None,
                             'scoreMaskSource': str(score_mask) if score_mask else None})
+                row['cameraPoseFitScore'] = native_view['poseScore']
                 row['legPerspective'] = leg_perspective_measure(
-                    view['camera'], *row['cameraModel']['imageSize'], view.get('leg_landmarks', []))
-                rendered[(hypothesis['sha256'], view['name'], candidate_fov)] = row
+                    {'eye': row['cameraEye'], 'lookat': row['cameraLookAt']},
+                    *row['cameraModel']['imageSize'], view.get('leg_landmarks', []))
+                rendered[(hypothesis['sha256'], view_name, candidate_fov, pose_index)] = row
 
     def evaluate_candidate(hypothesis, candidate_fov):
         rows = []
         for view in views:
-            key = (hypothesis['sha256'], view['name'], candidate_fov)
-            if key not in rendered:
+            options = [row for (scene_hash, view_name, rendered_fov, _), row in rendered.items()
+                       if scene_hash == hypothesis['sha256'] and view_name == view['name'] and
+                       abs(rendered_fov - candidate_fov) < 1e-6]
+            if not options:
                 raise RuntimeError(f"Missing rendered candidate {candidate_fov} for view {view['name']}")
-            rows.append(rendered[key])
+            rows.append(options[-1])
         active_lights = rows[0]['lightModel']['activeCount'] if rows else 0
         complexity = hypothesis['complexity']
         if complexity is None:
             complexity = active_lights
-        score = candidate_score(rows, complexity, args.silhouette_weight,
-                                args.complexity_weight)
+        native_score = native_candidate_scores.get((hypothesis['sha256'], round(candidate_fov, 5)))
+        if native_score is None:
+            raise RuntimeError(f"Missing native score for {hypothesis['name']} at FOV {candidate_fov}")
+        score = {'score': native_score['score'],
+                 'meanRgbError': native_score['meanRgbError'],
+                 'meanFitSilhouetteIoU': native_score['meanFitSilhouetteIoU'],
+                 'silhouetteLoss': native_score['silhouetteLoss'],
+                 'complexityPenalty': native_score['complexityPenalty'],
+                 'fitViewNames': [row['name'] for row in rows if row['role'] == 'fit'],
+                 'nativeRank': native_score['rank']}
         return {'lightModelName': hypothesis['name'],
                 'lightModelSha256': hypothesis['sha256'], 'scene': str(hypothesis['scene']),
                 'fovDegrees': candidate_fov, 'complexity': complexity,
                 'activeEmitterCount': active_lights, 'score': score, 'views': rows}
 
     candidates = []
-    for hypothesis in prepared_hypotheses:
-        render_hypothesis_sweep(hypothesis, args.fov_min, args.fov_max, args.fov_step)
-        for candidate_fov in fov_candidates:
-            candidates.append(evaluate_candidate(hypothesis, candidate_fov))
-
-    # Refine the shared FOV around the best coarse estimate for each light family.
     fine_step = min(1.0, args.fov_step / 2.0)
-    for hypothesis in prepared_hypotheses:
-        family_candidates = [item for item in candidates if item['lightModelSha256'] == hypothesis['sha256']]
-        family_best = min(family_candidates, key=lambda item: item['score']['score'])
-        fine_min = max(args.fov_min, family_best['fovDegrees'] - args.fov_step)
-        fine_max = min(args.fov_max, family_best['fovDegrees'] + args.fov_step)
-        fine_count = int(math.floor((fine_max - fine_min) / fine_step + 1e-10)) + 1
-        render_hypothesis_sweep(hypothesis, fine_min, fine_max, fine_step)
-        fine_fovs = [round(fine_min + index * fine_step, 5) for index in range(fine_count)]
-        for candidate_fov in fine_fovs:
-            if args.fov_min <= candidate_fov <= args.fov_max and not any(
-                    item['lightModelSha256'] == hypothesis['sha256'] and
-                    abs(item['fovDegrees'] - candidate_fov) < 1e-8 for item in candidates):
-                candidates.append(evaluate_candidate(hypothesis, candidate_fov))
+    render_hypothesis_sweep(prepared_hypotheses, args.fov_min, args.fov_max,
+                            args.fov_step, fine_step=fine_step)
+    hypotheses_by_name = {item['name']: item for item in prepared_hypotheses}
+    for native_candidate in latest_native_ranking:
+        hypothesis = hypotheses_by_name[native_candidate['candidate']]
+        candidates.append(evaluate_candidate(
+            hypothesis, round(float(native_candidate['fovDegrees']), 5)))
 
-    best_candidate = min(candidates, key=lambda item: item['score']['score'])
+    if not latest_native_ranking:
+        raise RuntimeError('screen-array did not provide a final native ranking')
+    best_native = latest_native_ranking[0]
+    best_candidate = next((item for item in candidates
+        if item['lightModelName'] == best_native['candidate'] and
+        abs(item['fovDegrees'] - round(float(best_native['fovDegrees']), 5)) < 1e-6), None)
+    if best_candidate is None:
+        raise RuntimeError('Native best candidate/FOV is missing from the refined score table')
     selected_scene_hash = best_candidate['lightModelSha256']
     args.output.parent.mkdir(parents=True, exist_ok=True)
     selected_scene_path = args.output.with_name(args.output.stem + '.selected-light.p3d')
@@ -437,6 +559,17 @@ def main():
         })
     for row in results:
         measure = row['legPerspective']
+        if row['role'] == 'fit' and row['cameraPoseSource'] == 'manifest_initial':
+            warnings.append({
+                'code': 'CAMERA_POSE_ASSUMED', 'view': row['name'],
+                'message': 'This fit view uses its supplied camera pose without camera-helix search.',
+            })
+        if (row['role'] == 'fit' and row['cameraPoseSource'] == 'camera_helix_search' and
+                row['scoreMaskSource'] is None and not row.get('legLandmarkCount')):
+            warnings.append({
+                'code': 'CAMERA_POSE_WEAKLY_CONSTRAINED', 'view': row['name'],
+                'message': 'Camera-helix candidates were selected without a target silhouette mask or visible landmarks; appearance alone may confound pose with lighting/material.',
+            })
         if measure['status'] == 'measured':
             camera_focal = row['cameraModel']['normalizedFocalLength']
             disagreement = abs(measure['normalizedFocalLength'] - camera_focal) / camera_focal
@@ -460,8 +593,8 @@ def main():
             })
         if row['scoreMaskSource'] is None:
             warnings.append({
-                'code': 'LEG_TARGET_MASK_MISSING', 'view': row['name'],
-                'message': 'No annotated visible-leg score mask was supplied; leg fit quality cannot be assessed for this view.',
+                'code': 'TARGET_SILHOUETTE_MASK_MISSING', 'view': row['name'],
+                'message': 'No complete target silhouette score mask was supplied; silhouette fit quality cannot be assessed for this view.',
             })
     if leg_values and relative_spread(leg_values) > args.camera_tolerance:
         warnings.append({
@@ -495,8 +628,26 @@ def main():
                 'maximumAllowedIouRange': args.model_score_spread,
             })
 
+    high_rgb_error = [row for row in results
+                      if row['role'] == 'fit' and row['meanRgbError'] > args.max_view_rgb_error]
+    if high_rgb_error:
+        warnings.append({
+            'code': 'SHARED_LIGHT_MODEL_POOR_FIT',
+            'message': 'At least one fit view has high linear-RGB residual under the selected shared light/material model; this may indicate mixed capture lighting, camera/material mismatch, or unsupported emitter geometry.',
+            'maximumAllowedMeanLinearRgbError': args.max_view_rgb_error,
+            'perViewMeanRgbError': {row['name']: row['meanRgbError'] for row in results if row['role'] == 'fit'},
+        })
+
     global_focal = statistics.median(camera_values)
-    ranked = sorted(candidates, key=lambda item: item['score']['score'])
+    ranked = []
+    for native_item in latest_native_ranking:
+        match = next((item for item in candidates
+            if item['lightModelName'] == native_item['candidate'] and
+            abs(item['fovDegrees'] - round(float(native_item['fovDegrees']), 5)) < 1e-6), None)
+        if match is not None:
+            ranked.append(match)
+    if not ranked:
+        raise RuntimeError('Native candidate ranking did not match any refined candidates')
     near_best = [item for item in ranked if item['score']['score'] <=
                  ranked[0]['score']['score'] + max(1e-6, 0.02 * abs(ranked[0]['score']['score']))]
     if len(prepared_hypotheses) == 1:
@@ -526,7 +677,7 @@ def main():
                                              if item['name'] == best_candidate['lightModelName']), {}),
             'lightHypothesisCount': len(prepared_hypotheses),
             'cameraProjection': 'perspective',
-            'cameraPolicy': 'one shared vertical FOV, centered principal point, zero lens distortion; per-image extrinsic pose',
+            'cameraPolicy': 'one shared vertical FOV, centered principal point, zero lens distortion; per-image extrinsics supplied or searched on a manifest camera helix',
             'occlusionPolicy': 'exclude annotated occluded target pixels; screen-array depth buffer hides modeled rear geometry',
             'silhouettePolicy': 'score_mask denotes the silhouette of the complete rendered target geometry; it is not a leg-only mask',
         },
@@ -534,6 +685,12 @@ def main():
             'verticalFovDegrees': best_candidate['fovDegrees'],
             'normalizedFocalLength': global_focal,
             'source': 'shared coarse-to-fine multi-view silhouette/RGB search',
+            'perViewPoses': {row['name']: {
+                'source': row['cameraPoseSource'], 'eye': row['cameraEye'],
+                'lookAt': row['cameraLookAt'], 'selectedHelixIndex': row.get('cameraPoseIndex', 0),
+                'poseFitScore': row.get('cameraPoseFitScore'),
+                'landmarkReprojection': row.get('cameraLandmarkReprojection'),
+            } for row in results},
             'landmarkDerivedVerticalFovMedian': statistics.median(
                 [math.degrees(2 * math.atan(1 / (2 * value))) for value in leg_values]) if leg_values else None,
             'landmarkViewCount': len(leg_values),

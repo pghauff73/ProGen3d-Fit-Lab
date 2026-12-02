@@ -1,0 +1,44 @@
+{
+  "mesh": "chair-and-legs.obj",
+  "material": "SOR_ChairFabric",
+  "dt": 1,
+  "dimensions": 2,
+  "seed": 1,
+  "threshold": 0,
+  "fov": {"min": 25, "max": 70, "step": 5},
+  "candidates": [
+    {
+      "name": "shared-light-hypothesis-1",
+      "scene": "chair-light-candidate.p3d",
+      "fov": {"min": 25, "max": 70, "step": 5}
+    }
+  ],
+  "views": [
+    {
+      "name": "front-fit",
+      "role": "fit",
+      "image": "front.png",
+      "camera": {"eye": [1.2, 1.1, 2.4], "lookat": [0, 0.7, 0]},
+      "score_mask": "front-silhouette.png",
+      "occlusion_mask": "front-occlusion.png",
+      "camera_search": {
+        "pose_count": 24,
+        "lookat_radius": 0,
+        "pitch_per_turn": 0,
+        "camera_radius_start": 2.71,
+        "radius_step": 0,
+        "theta_step_degrees": 15,
+        "start_theta_degrees": 63.435,
+        "phase_degrees": 0
+      }
+    },
+    {
+      "name": "rear-holdout",
+      "role": "holdout",
+      "image": "rear.png",
+      "camera": {"eye": [-1.2, 1.1, -2.4], "lookat": [0, 0.7, 0]},
+      "score_mask": "rear-silhouette.png",
+      "occlusion_mask": "rear-occlusion.png"
+    }
+  ]
+}

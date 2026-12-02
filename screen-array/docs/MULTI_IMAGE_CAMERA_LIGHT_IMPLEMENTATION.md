@@ -1,5 +1,7 @@
 # Multi-image camera and light model: implementation
 
+> Archived implementation notes. See the [native run guide](../examples/SCREEN_ARRAY_MULTI_IMAGE.md) for the current C++ command and verification.
+
 ## What is implemented
 
 The `screen-array` fit driver now compares a single shared lighting grammar and one shared vertical field of view across a set of images. Each view supplies its own camera eye and look-at point, so camera position and orientation can change while projection intrinsics remain shared. The optimizer evaluates one FOV candidate jointly over all `role: "fit"` views. Rows marked `role: "holdout"` are rendered and reported but do not affect candidate selection.

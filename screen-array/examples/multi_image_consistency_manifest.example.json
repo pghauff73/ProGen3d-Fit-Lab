@@ -1,4 +1,17 @@
 {
+  "scene": "../path/to/chair-base.p3d",
+  "leg_model": "../path/to/shared-chair-and-legs.obj",
+  "env_registry": "../path/to/sor-materials.tsv",
+  "material": "SOR_ChairFabric",
+  "output": "multi-image-fit.json",
+  "fov": {"min": 20, "max": 80, "step": 5},
+  "light_search": {
+    "light_id": "ChairKey",
+    "positions": [[-1.0, 1.2, 0.8], [0.0, 1.8, 1.2]],
+    "intensities": [700, 1100, 1500],
+    "intensity_units": "lumens",
+    "max_candidates": 32
+  },
   "views": [
     {
       "name": "front-three-quarter",
@@ -7,6 +20,16 @@
       "camera": {
         "eye": [1.2, 1.1, 2.4],
         "lookat": [0.0, 0.7, 0.0]
+      },
+      "camera_search": {
+        "pose_count": 24,
+        "lookat_radius": 0.0,
+        "pitch_per_turn": 0.0,
+        "camera_radius_start": 2.71,
+        "radius_step": 0.0,
+        "theta_step_degrees": 15.0,
+        "start_theta_degrees": 63.435,
+        "phase_degrees": 0.0
       },
       "score_mask": "../path/to/front-chair-silhouette-mask.png",
       "occlusion_mask": "../path/to/front-occluded-leg-pixels.png",

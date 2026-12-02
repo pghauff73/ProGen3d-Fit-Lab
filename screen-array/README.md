@@ -5,7 +5,8 @@ This folder contains the screen-array-specific implementation and examples. It i
 ## Contents
 
 - `tools/sor_screen.cpp`: CPU perspective rasterizer, z-buffer, shading, mask and RGB scoring, FOV sweep, and JSON audit output.
-- `tools/multi_image_consistency.py`: joint scoring across fit and holdout images, shared-FOV search, candidate light grammar evaluation, and consistency warnings.
+- `tools/ScreenArrayMultiImage.cpp` and `tools/ScreenArrayBatch.h`: native multi-image search, light candidates, diagnostics, and report output.
+- `tools/multi_image_consistency.py`: Python reference for comparison.
 - `ScreenArray.mk`: Make target included by the ProGen3D root Makefile.
 - `include/sor/MatteRegistry.h`: optional SOR material registry adapter.
 - `examples/`: manifest template, grammar walk, and sample material registry.
@@ -27,17 +28,10 @@ make -f ScreenArray.mk -j2 screen-array JSONCPP_LIBS=/usr/lib/x86_64-linux-gnu/l
 
 ## Multi-image fitting
 
-From the ProGen3D root, use the example manifest as a schema reference:
+Run from the ProGen3D root, using the example manifest as a starting point:
 
 ```sh
-python3 tools/multi_image_consistency.py \
-  --manifest path/to/views.json \
-  --screen-array ./screen-array \
-  --scene path/to/chair.p3d \
-  --leg-model path/to/shared-chair-and-legs.obj \
-  --output path/to/multi-view-fit.json
+./screen-array --multi-image path/to/manifest.json
 ```
 
-The driver searches one shared vertical FOV across the fit views. Each view keeps its supplied camera eye/look-at pose. Holdout views are reported but excluded from candidate selection. Optional light grids are described in `docs/MULTI_IMAGE_CAMERA_LIGHT_IMPLEMENTATION.md`.
-
-The renderer currently uses one image per process run; the driver combines the per-view metrics. Camera poses are supplied rather than automatically recovered, and the supplied score mask represents the complete target geometry rather than a leg-only silhouette. See the implementation note for other scope limits.
+The native command fits shared vertical FOV and lighting across the fit views, evaluates holdouts at their supplied poses, and writes the report and winning grammar. See the [native run guide](examples/SCREEN_ARRAY_MULTI_IMAGE.md) for the manifest fields, verification results, and renderer limits.
