@@ -77,6 +77,148 @@ public final class FitLabDeviceTest {
         fail(message);
     }
 
+    @Test public void originalPixelsRunThroughThePackagedJavaBridge() throws Exception {
+        awaitCondition("document.readyState==='complete' && typeof FitLabFlow?.submit==='function'",
+                "Source pixel bridge is absent");
+        evaluate("window.flowDevice={};window.FitLabFlowEvent=(id,kind,data)=>flowDevice[id]={kind,data};true");
+        String base="source:'front',x:469,y:303,settings:{threshold:12,tileSide:3,minDensity:.1,minContacts:2}";
+        for (String action:new String[]{"open","tiles","inspect","reset","step","flow","curves","crop","proposals"}) {
+            String request="{id:'"+action+"',action:'"+action+"',"+base;
+            if (action.equals("curves")||action.equals("crop"))
+                request+=",roi:{x:454,y:288,width:31,height:31}";
+            assertEquals(Boolean.TRUE,evaluate("FitLabFlow.submit(JSON.stringify("+request+"}))"));
+            awaitCondition("Boolean(flowDevice['"+action+"'])",action+" did not return");
+            assertEquals(action+" returned "+evaluate("flowDevice['"+action+"'].kind"),
+                    "result",evaluate("flowDevice['"+action+"'].kind"));
+        }
+        assertEquals(Boolean.TRUE,evaluate("flowDevice.open.data.width===988 && flowDevice.open.data.height===1133 && "+
+                "flowDevice.open.data.sha256==='6e050c44ca3ebd57dc1612848029f15081e0f08657b1849129570101e8760903'"));
+        assertEquals(Boolean.TRUE,evaluate("flowDevice.tiles.data.acceptedTiles>0 && flowDevice.tiles.data.groupCount>0 && "+
+                "flowDevice.tiles.data.overlay.startsWith('data:image/png;base64,')"));
+        assertEquals(Boolean.TRUE,evaluate("flowDevice.inspect.data.neighbors.length===4 && flowDevice.inspect.data.x===469"));
+        assertEquals(Boolean.TRUE,evaluate("flowDevice.crop.data.crop.image.startsWith('data:image/png;base64,') && "+
+                "flowDevice.crop.data.crop.x===454 && flowDevice.crop.data.crop.width===31"));
+        assertEquals(Boolean.TRUE,evaluate("Array.isArray(flowDevice.curves.data.nodes) && "+
+                "Array.isArray(flowDevice.flow.data.routes) && flowDevice.proposals.data.testedPixels>0"));
+    }
+
+    @Test public void chairFlowUsesIndependentSourceBackedClocksAndNegotiatedRoutes() throws Exception {
+        awaitCondition("document.readyState==='complete' && typeof FitLabFlow?.submit==='function'",
+                "Source pixel bridge is absent");
+        evaluate("window.flowDevice={};window.FitLabFlowEvent=(id,kind,data)=>flowDevice[id]={kind,data};true");
+        String[][] jobs={{"mixed","flow","mixed","outward"},{"next","flowTick","mixed","outward"},
+                {"onlyConnected","flowTick","connected","outward"},{"onlyBoundary","flow","boundary","outward"},
+                {"fit","negotiate","mixed","circular"},{"ebb","flowTick","mixed","circular"},{"pair","negotiate","mixed","circular"}};
+        for(String[] job:jobs) {
+            String request="{id:'"+job[0]+"',action:'"+job[1]+"',source:'front',x:440,y:230,settings:"+
+                    "{threshold:12,size:7,radius:36,pitch:3,flowMode:'"+job[2]+"',flowPattern:'"+job[3]+
+                    "',motionMode:'"+(job[0].equals("pair")?"calm":"oscillate")+"',opposedPair:"+job[0].equals("pair")+",periodTicks:12,laps:2}}";
+            assertEquals(Boolean.TRUE,evaluate("FitLabFlow.submit(JSON.stringify("+request+"))"));
+            awaitCondition("Boolean(flowDevice."+job[0]+")",job[0]+" did not return");
+            assertEquals(String.valueOf(evaluate("flowDevice."+job[0]+".data.message")),
+                    "result",evaluate("flowDevice."+job[0]+".kind"));
+        }
+        assertEquals(Boolean.TRUE,evaluate("""
+                (() => {
+                  const a=flowDevice.mixed.data,b=flowDevice.next.data,q=flowDevice.fit.data;
+                  if(!a.typeSummary.connected.count || !a.typeSummary.boundary.count || a.tick!==1 || b.tick!==2) return false;
+                  for (const [type,pure] of [['connected',flowDevice.onlyConnected.data],['boundary',flowDevice.onlyBoundary.data]]) {
+                    const group=a.routes.filter(r=>r.type===type);
+                    if(group.length!==pure.routes.length) return false;
+                    if(!group.every((r,i)=>['physicalX','physicalY','progressPx','speed','demand','capacity','status']
+                        .every(key=>r[key]===pure.routes[i][key]))) return false;
+                  }
+                  return q.flowPattern==='circular' && q.motionMode==='oscillate' && q.periodTicks===12 &&
+                    q.negotiation.tracks.length>0 && q.negotiation.tracks.every(r=>!r.active || r.closed && r.supported) &&
+                    q.measuredCircuitCount===q.routes.length &&
+                    flowDevice.pair.data.routes.length===2*flowDevice.pair.data.measuredCircuitCount &&
+                    flowDevice.pair.data.routes.some(r=>r.status==='opposed' && r.opposingDemand>0 && r.signedTransfer===0) &&
+                    flowDevice.pair.data.typeSummary.connected.cancelledFraction===1 &&
+                    flowDevice.ebb.data.measuredCircuitCount===q.measuredCircuitCount;
+                })()
+                """));
+    }
+
+    @Test public void pixelWorkspaceDisplaysRealFlowNegotiationAndMotion() throws Exception {
+        awaitCondition("document.readyState==='complete' && typeof window.FitLabFlowEvent==='function'",
+                "Pixel workspace did not initialise");
+        evaluate("""
+                (() => {
+                  const receive=window.FitLabFlowEvent;
+                  window.FitLabFlowEvent=(id,kind,data)=>{
+                    if(kind==='result' && Array.isArray(data.routes)) window.flowUiPacket=data;
+                    return receive(id,kind,data);
+                  };
+                  document.getElementById('flowHome').click();
+                  return true;
+                })()
+                """);
+        awaitCondition("!document.getElementById('flowWave').disabled","Original front photograph did not open");
+        evaluate("""
+                (() => {
+                  for(const [id,value] of [['flowMode','mixed'],['flowPattern','outward']]){
+                    const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('change'));
+                  }
+                  document.getElementById('flowWave').click();
+                  return true;
+                })()
+                """);
+        awaitCondition("!!document.getElementById('flowTypeSummary') && window.flowUiPacket?.flowPattern==='outward'",
+                "Actual route telemetry did not reach the report");
+        assertEquals(Boolean.TRUE,evaluate("""
+                (() => {
+                  const q=window.flowUiPacket,rows=Array.from(document.querySelectorAll('#flowTypeSummary tbody tr'));
+                  return ['connected','boundary'].every(type=>{
+                    const t=q.typeSummary[type];if(!t.count)return true;
+                    const row=rows.find(r=>r.cells[0].textContent===(type==='connected'?'Connected pixels':'Failed boundary'));
+                    return !!row && Number(row.cells[1].textContent)===t.moving && Number(row.cells[4].textContent)===t.stalled;
+                  });
+                })()
+                """));
+        evaluate("""
+                (() => {
+                  document.getElementById('flowMotion').value='oscillate';
+                  document.getElementById('flowOpposedPair').checked=true;
+                  document.getElementById('flowPeriod').value=12;
+                  document.getElementById('flowNegotiate').click();
+                  return true;
+                })()
+                """);
+        awaitCondition("!!document.getElementById('flowNegotiation') && window.flowUiPacket?.flowPattern==='circular'",
+                "Negotiation results did not reach the installed interface");
+        assertEquals(Boolean.TRUE,evaluate("""
+                (() => {
+                  const q=window.flowUiPacket,section=document.getElementById('flowNegotiation');
+                  return q.motionMode==='oscillate' && q.periodTicks===12 && q.opposedPair===true &&
+                    q.routes.length===2*q.measuredCircuitCount &&
+                    q.routes.filter(r=>r.reverseLaunch).length===q.measuredCircuitCount &&
+                    (!q.routes.length || document.getElementById('flowRoutes').textContent.includes('Reverse')) &&
+                    section.querySelector('summary').textContent.includes(q.negotiation.iterations+' iterations') &&
+                    section.querySelectorAll('tbody tr').length===q.negotiation.tracks.length &&
+                    (q.routes.length?document.getElementById('flowReport').textContent.includes('Signed speed'):
+                     document.getElementById('flowReport').textContent.includes(q.circuitDiagnostic));
+                })()
+                """));
+        if(Boolean.TRUE.equals(evaluate("window.flowUiPacket.routes.length>0 && !window.flowUiPacket.done"))) {
+            evaluate("window.flowUiTick=window.flowUiPacket.tick;document.getElementById('flowTick').click();true");
+            awaitCondition("window.flowUiPacket.tick>window.flowUiTick && !document.getElementById('flowNegotiate').disabled",
+                    "Advance flow time did not render the next actual frame");
+            assertEquals(Boolean.TRUE,evaluate("""
+                    (() => {
+                      const q=window.flowUiPacket,table=Array.from(document.querySelectorAll('#flowReport table')).find(t=>
+                        Array.from(t.querySelectorAll('th')).some(h=>h.textContent==='Signed speed'));
+                      if(!table || table.tBodies[0].rows.length!==q.routes.length)return false;
+                      const h=Array.from(table.tHead.rows[0].cells).map(c=>c.textContent);
+                      return q.routes.every((r,i)=>{
+                        const cells=table.tBodies[0].rows[i].cells;
+                        return cells[h.indexOf('Phase')].textContent.includes(r.phase) &&
+                          cells[h.indexOf('Signed speed')].textContent===r.signedSpeed.toLocaleString(undefined,{maximumFractionDigits:3});
+                      });
+                    })()
+                    """));
+        }
+    }
+
     @Test
     public void bundledLegFitOpensFromProjectsAndReportsBothViews() throws Exception {
         awaitCondition("document.readyState==='complete' && typeof window.FitLabLegStudyEvent==='function'",

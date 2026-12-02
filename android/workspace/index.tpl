@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111719"><meta name="color-scheme" content="dark"><title>ProGen3D Fit Lab · Live workspace</title>
-<style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style></head><body>
+<style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style><style>/* @include flow.css */</style></head><body>
 <header class="brandbar"><div class="brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="m16 2 12 7v14l-12 7-12-7V9zM4 9l12 7 12-7M16 16v14M10 5.5l12 7"/></svg></div><h1>ProGen3D <strong>Fit Lab</strong></h1><span class="headerfile">Chair.p3d</span><span class="status" id="status"><i></i><span>Ready</span></span></header>
 <button id="projectReturn" hidden aria-label="Return to Fit Lab projects">Projects</button>
 <main id="workspace" aria-label="Floating panel workspace"></main>
@@ -47,6 +47,22 @@
   <div class="project-brand"><strong>ProGen3D Fit Lab</strong><span id="projectTitle">Projects</span></div>
   <button id="projectStudies" class="project-plain">Studies</button>
  </header>
+ <dialog id="flowDialog" aria-labelledby="flowTitle">
+  <header class="project-section-head"><div><h2 id="flowTitle">Connected pixels</h2><p id="flowSourceDetails"></p></div><button id="flowClose" autofocus>Close</button></header>
+  <div class="flow-bar"><label>Photograph <select id="flowSource"></select></label><label>Analyse <select id="flowScope"><option value="whole">Whole image</option><option value="local">Local square</option><option value="patch">Project patch</option></select></label><label>Local side (px) <input id="flowRoi" type="number" min="24" max="512" value="192"></label></div>
+  <canvas id="flowCanvas" tabindex="0" aria-label="Source photograph. Tap to set the seed, drag to pan, magnify to inspect a pixel."></canvas>
+  <div class="flow-bar"><button id="flowOut" aria-label="Zoom out">−</button><output id="flowZoom">100%</output><button id="flowIn" aria-label="Zoom in">+</button><button id="flowFit">Fit image</button><label>Line width <input id="flowLineWidth" type="range" min="1" max="9" value="2"></label><span id="flowPosition"></span></div>
+  <div class="flow-bar flow-actions"><button id="flowInspect">Inspect pixel</button><button id="flowTiles">Group squares</button><button id="flowStep" class="project-primary">Step walker</button><button id="flowReset">Reset walk</button><label>Flow sources <select id="flowMode"><option value="mixed">Connected pixels + failed boundaries</option><option value="connected">Connected pixels only</option><option value="boundary">Failed boundaries only</option></select></label><label>Path <select id="flowPattern"><option value="outward">Outward</option><option value="circular">Negotiated circulation</option></select></label><label id="flowMotionLabel" hidden>Motion <select id="flowMotion"><option value="oscillate">Ebb and flow</option><option value="calm">Calm</option></select></label><label id="flowOpposedLabel" hidden title="Launch two flows around each supported circuit in opposite directions"><input id="flowOpposedPair" type="checkbox">Launch opposed pair</label><label id="flowPeriodLabel" hidden>Period (ticks) <input id="flowPeriod" type="number" min="4" max="240" step="1" value="32"></label><label id="flowLapsLabel" hidden><span id="flowCyclesLabel">Cycles</span> <input id="flowLaps" type="number" min="1" max="20" step="1" value="2"></label><button id="flowNegotiate">Negotiate circulation</button><button id="flowWave">Route flow</button><button id="flowTick">Advance flow time</button><button id="flowPlay" aria-pressed="false">Play flow</button><button id="flowCurves">Find boundaries</button><button id="flowProposals">Colour and lines</button><button id="flowCancel" hidden>Cancel</button></div>
+  <p id="flowStatus" role="status" aria-live="polite"></p>
+  <div id="flowReport"></div><div id="flowDensityBar" class="flow-bar" hidden><label>Density overlay <select id="flowDensity"></select></label></div>
+  <details><summary>Walk and boundary settings</summary><div id="flowSettings" class="flow-settings"></div><div class="flow-bar"><button id="flowSaveSettings">Save settings and seed</button></div></details>
+  <details open><summary>Review surfaces</summary>
+   <div class="flow-bar"><label>Surface <select id="flowOwner"><option value="6">Backrest</option><option value="5">Seat or base</option><option value="7">Left arm</option><option value="8">Right arm</option><option value="1">Front left leg</option><option value="2">Front right leg</option><option value="3">Rear left leg</option><option value="4">Rear right leg</option><option value="0">Known background</option></select></label><label>Candidate <select id="flowQuad"></select></label></div>
+   <div class="flow-bar"><button id="flowManual">Mark four corners</button><button id="flowTuft">Use supplied tuft corners</button><button id="flowGuided">Fit sides to corners</button><button id="flowRotate">Change first corner</button><button id="flowReverse">Reverse order</button><button id="flowSave" class="project-primary">Accept surface</button><button id="flowApply">Use as project patch</button></div>
+   <p id="flowReviewHint"></p><div class="flow-bar"><label>Accepted surfaces <select id="flowRecords"></select></label><button id="flowRecall">Review</button><button id="flowExport">Export annotations</button></div>
+  </details>
+  <details><summary>Calculation events</summary><ol id="flowLog"></ol></details>
+ </dialog>
  <dialog id="legStudyDialog" aria-labelledby="legStudyTitle">
   <header class="project-section-head"><h2 id="legStudyTitle">Bundled chair leg match</h2><button id="legStudyClose" autofocus>Close</button></header>
   <p>Fit four tapered legs to the front and oblique chair photos. Each candidate is rendered and scored on this device.</p>
@@ -65,6 +81,7 @@
    <div class="project-actions">
     <button id="projectNew" class="project-primary">New chair project</button>
     <button id="projectSample">Open sample</button>
+    <button id="flowHome" hidden>Inspect connected pixels</button>
     <button id="legStudyHome" hidden>Match bundled chair legs</button>
    </div>
   </section>
@@ -164,7 +181,7 @@
       <button data-mark="anchors">Patch landmarks</button><button data-mark="patchOutline">Patch outline</button>
       <button data-mark="patchOcclusion">Patch exclusion</button><button id="projectPatchUndo">Undo point</button>
      </div>
-     <div class="project-actions"><button id="projectPatchCompare" class="project-primary">Compare patches</button><button id="projectTextureOpen">Texture</button></div>
+     <div class="project-actions"><button id="flowPatch" hidden>Inspect original pixels</button><button id="projectPatchCompare" class="project-primary">Compare patches</button><button id="projectTextureOpen">Texture</button></div>
      <div id="projectPatchEvidence" hidden>
       <div class="project-patch-crops">
        <figure><canvas id="projectPatchReferenceImage" width="48" height="48"></canvas><figcaption>Reference</figcaption></figure>
@@ -251,4 +268,5 @@ self.onmessage = ({data}) => {
 <script>/* @include viewer-bundle.js */</script>
 <script>/* @include project-ui.js */</script>
 <script>/* @include leg-study.js */</script>
+<script>/* @include flow-ui.js */</script>
 </body></html>

@@ -8,6 +8,10 @@ This repository collects the `screen-array` CPU renderer and multi-image fitting
 
 The C++ target is built inside a compatible ProGen3D source checkout because it links ProGen3D grammar, lighting, image, and material infrastructure. This repository contains the screen-array-specific files, not a duplicate of the full application source tree.
 
+## Connected pixels and boundary flow
+
+In Android, open **Projects → Inspect connected pixels** to inspect original-resolution RGB links, walk a square one step, advance flow time, follow a seam or review a four-sided surface. The front-chair map reproduces 110,950 accepted 3×3 tiles and 226 regions. The desktop screen-array fitter can consume reviewed surface polygons from several views and score one shared P3D grammar. See the [walkthrough and validation](docs/connected-pixels/README.md).
+
 ## Match chair legs across views
 
 In the Android app, choose **Match bundled chair legs** from Projects or Review. The Java matcher renders and scores 225 variations against the front and oblique photographs. Inspect the coloured overlays and the score for each view, then choose **Save fitted grammar (.p3d)** to export the unique winner. See the [Android instructions](android/README.md#match-the-bundled-chair-legs).

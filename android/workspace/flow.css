@@ -1,0 +1,29 @@
+#flowDialog{width:min(1000px,calc(100vw - 16px));max-height:94dvh;overflow:auto;margin:auto;box-sizing:border-box;padding:clamp(12px,2vw,24px);color:#182f45;background:#f6f9fb;border:1px solid #b3cddd;border-radius:12px}
+#flowDialog::backdrop{background:#0e264ab0}
+#flowDialog h2,#flowDialog p{margin:0}
+#flowDialog>*+*,#flowDialog details>*+*{margin-top:9px}
+#flowDialog button{min-height:36px}
+#flowDialog label{display:inline-flex;align-items:center;gap:5px;font-size:.88rem;color:#314f65}
+#flowDialog select,#flowDialog input{max-width:100%;min-height:32px;padding:4px 6px;color:#152c46;background:white;border:1px solid #a9c1d1;border-radius:5px}
+#flowDialog [hidden]{display:none!important}
+#flowDialog input[type=checkbox]{min-height:0;accent-color:#007989}
+#flowDialog input[type=number]{width:64px}
+#flowDialog .flow-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#flowCanvas{display:block;width:100%;height:clamp(220px,48vh,590px);touch-action:none;cursor:crosshair;background:#e3eaee;border:1px solid #a7c0d0;border-radius:7px;box-sizing:border-box}
+#flowDialog summary{font-weight:600;cursor:pointer}
+#flowDialog details{border-top:1px solid #ccdae2;padding-top:8px}
+#flowDialog .flow-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px 16px}
+#flowDialog .flow-settings label{justify-content:space-between}
+#flowDialog output,#flowPosition,#flowReport,#flowLog{font-variant-numeric:tabular-nums}
+#flowStatus,#flowReviewHint,#flowSourceDetails{color:#415c70;font-size:.88rem}
+#flowLog{max-height:155px;overflow:auto;padding-left:24px}
+#flowReport{font-size:.9rem;overflow-x:auto}
+#flowReport table{border-collapse:collapse;width:100%}
+#flowReport th,#flowReport td{padding:3px 6px;text-align:left;border-bottom:1px solid #d2dee5}
+#flowReport .flow-swatch{width:1.1em;height:1.1em;vertical-align:middle;border:1px solid #888;display:inline-block;margin-right:.4em}
+
+#flowRouteKey{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:6px 0}
+#flowRouteKey .flow-key-connected::before,#flowRouteKey .flow-key-boundary::before{content:"";display:inline-block;width:22px;margin-right:4px;vertical-align:middle;border-top:3px solid #007989}
+#flowRouteKey .flow-key-boundary::before{border-top:3px dashed #853b9a}
+#flowRouteKey .flow-key-opposition{color:#a84f00;font-weight:600}
+#flowRouteKey .flow-key-stop{color:#a52a25;font-weight:600}

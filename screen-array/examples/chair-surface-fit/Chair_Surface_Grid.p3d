@@ -1,0 +1,28 @@
+# Original-photo pilot. t=0,1,2 vary the back width in floor-spacing units.
+# Bilateral four-part upholstery blockout; four tapered legs use the previous t=102 geometry.
+# Y is up. Chair-local X<0 is the ArmLeft / LegFL side. Camera +Z looks at the front.
+Start -> R surfaceAmbient (0.8 0.8)
+    Light(Key type(Directional) direction(0.45 -0.8 -0.4) lux(320) shadow(off))
+    [ Object(id(Chair) name(Chair) class(ChairAssembly) taxonomy(Furniture Chair))
+      [ [ SeatSupport ] [ Backrest ] [ ArmLeft ] [ ArmRight ] [ LegFL ] [ LegFR ] [ LegRL ] [ LegRR ] ] ]
+
+SeatSupport -> [ Object(id(SeatSupport) name(SeatSupport) class(ChairBase) taxonomy(Furniture Chair Base))
+    [ T(0 0.595 0) S(1.12 0.18 1.4) !I(Cube material(oatmealbeigeroughcloth) 1 1) ] ]
+Backrest -> [ Object(id(Backrest) name(Backrest) class(ChairBack) taxonomy(Furniture Chair Back))
+    [ T(0 1.17 -0.50) A(-9 0) S(1.03+0.22*t 1.09 0.17) !I(Cube material(oatmealbeigeroughcloth) 1 1) ] ]
+ArmLeft -> [ Object(id(ArmLeft) name(ArmLeft) class(ChairArm) taxonomy(Furniture Chair Arm))
+    [ T(-0.565 0.745 0.02) A(15 2) S(0.17 0.49 1.32) !I(Cube material(oatmealbeigeroughcloth) 1 1) ] ]
+ArmRight -> [ Object(id(ArmRight) name(ArmRight) class(ChairArm) taxonomy(Furniture Chair Arm))
+    [ T(0.565 0.745 0.02) A(-15 2) S(0.17 0.49 1.32) !I(Cube material(oatmealbeigeroughcloth) 1 1) ] ]
+
+LegFL -> [ Object(id(LegFL) name(LegFL) class(ChairLeg) taxonomy(Furniture Chair Leg))
+    [ !I(TaperedSweep(samples(-0.5 0.0110149238 0.709 0.0325 -0.34 0.55 0.599 0.035) up(0 0 1) segments(32) cap(all)) material(amberwarmwood) 1 1) ] ]
+
+LegFR -> [ Object(id(LegFR) name(LegFR) class(ChairLeg) taxonomy(Furniture Chair Leg))
+    [ !I(TaperedSweep(samples(0.5 0.0110149238 0.709 0.0325 0.34 0.55 0.599 0.035) up(0 0 1) segments(32) cap(all)) material(amberwarmwood) 1 1) ] ]
+
+LegRL -> [ Object(id(LegRL) name(LegRL) class(ChairLeg) taxonomy(Furniture Chair Leg))
+    [ !I(TaperedSweep(samples(-0.5 0.0110149238 -0.709 0.0325 -0.34 0.55 -0.599 0.035) up(0 0 1) segments(32) cap(all)) material(amberwarmwood) 1 1) ] ]
+
+LegRR -> [ Object(id(LegRR) name(LegRR) class(ChairLeg) taxonomy(Furniture Chair Leg))
+    [ !I(TaperedSweep(samples(0.5 0.0110149238 -0.709 0.0325 0.34 0.55 -0.599 0.035) up(0 0 1) segments(32) cap(all)) material(amberwarmwood) 1 1) ] ]

@@ -189,21 +189,12 @@ std::vector<Triangle> readTriangleMesh(const std::string& path)
     return readTriangleMesh(input);
 }
 
-std::uint8_t legOwnerId(const std::string& id)
-{
-    if (id == "LegFL") return 1;
-    if (id == "LegFR") return 2;
-    if (id == "LegRL") return 3;
-    if (id == "LegRR") return 4;
-    return 0;
-}
-
 class ScreenArray {
 public:
-    ScreenArray(int width, int height, const PerspectiveCamera& camera, bool collectOwners = false)
+    ScreenArray(int width, int height, const PerspectiveCamera& camera, bool collectOwners = false, bool allSurfaces = false)
         : width_(width), height_(height), camera_(camera),
           focalLength_(height / (2 * std::tan(glm::radians(static_cast<double>(camera.fieldOfView)) / 2))),
-          cells_(static_cast<std::size_t>(width) * height), owners_(collectOwners ? cells_.size() : 0) {}
+          cells_(static_cast<std::size_t>(width) * height), owners_(collectOwners ? cells_.size() : 0), allSurfaces_(allSurfaces) {}
 
     void sample(const SceneGenerationContext& scene)
     {
@@ -213,7 +204,7 @@ public:
             instanceOwners.resize(scene.primitive_instances.size(),0);
             if (const auto& model = scene.spatialBuildingModel()) {
                 for (const auto& binding : model->geometryBindings())
-                    instanceOwners.at(binding.primitiveInstanceIndex()) = legOwnerId(binding.objectId().value());
+                    instanceOwners.at(binding.primitiveInstanceIndex()) = leg_frame::ownerId(binding.objectId().value(),allSurfaces_);
             }
         }
         for (std::size_t index=0; index<scene.primitive_instances.size(); ++index) {
@@ -241,7 +232,7 @@ public:
     }
 
     const std::vector<std::uint8_t>& owners() const { return owners_; }
-    const std::array<std::size_t,5>& bindingCounts() const { return bindingCounts_; }
+    const leg_frame::OwnerCounts& bindingCounts() const { return bindingCounts_; }
     const ScreenSample& at(int x, int y) const { return cells_[y * width_ + x]; }
 
 private:
@@ -308,7 +299,8 @@ private:
     double focalLength_;
     std::vector<ScreenSample> cells_;
     std::vector<std::uint8_t> owners_;
-    std::array<std::size_t,5> bindingCounts_{};
+    leg_frame::OwnerCounts bindingCounts_{};
+    bool allSurfaces_;
 };
 
 float readVariable(const GrammarDocument& grammar, const std::string& name, float fallback)
@@ -894,7 +886,9 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
 {
     std::string meshPath, meshMaterial, scoreMaskPath, occlusionMaskPath, texturePath;
     std::optional<glm::vec3> fixedBaseColor;
-    std::string legFrameDirectory;
+    std::string frameDirectory, palettePath;
+    bool allSurfaces = false;
+    leg_frame::Palette palette{};
     std::optional<CameraHelixParameters> cameraHelix;
     std::optional<std::array<double, 3>> fovSweep;
     int scoreFrame = -1;
@@ -970,10 +964,16 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
                     meshPath = argv[argc - 2];
                     meshMaterial = argv[argc - 1];
                     argc -= 3;
-                } else if (std::string(argv[argc - 2]) == "--export-leg-frame") {
-                    if (!legFrameDirectory.empty() || !*argv[argc - 1])
-                        throw std::runtime_error("--export-leg-frame needs one new output directory");
-                    legFrameDirectory = argv[argc - 1];
+                } else if (std::string(argv[argc - 2]) == "--surface-palette") {
+                    if (!palettePath.empty() || !*argv[argc-1]) throw std::runtime_error("Supply one surface palette");
+                    palettePath = argv[argc-1];
+                    argc -= 2;
+                } else if (std::string(argv[argc - 2]) == "--export-leg-frame" ||
+                           std::string(argv[argc - 2]) == "--export-surface-frame") {
+                    allSurfaces = std::string(argv[argc-2]) == "--export-surface-frame";
+                    if (!frameDirectory.empty() || !*argv[argc - 1])
+                        throw std::runtime_error("Frame export needs one new output directory");
+                    frameDirectory = argv[argc - 1];
                     argc -= 2;
                 } else if (std::string(argv[argc - 2]) == "--score-mask") {
                     if (!scoreMaskPath.empty()) throw std::runtime_error("--score-mask was supplied more than once");
@@ -1026,7 +1026,7 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
                              " [--fov-sweep MIN_DEGREES MAX_DEGREES STEP_DEGREES]"
                              " [--mesh TRIANGLES.obj MATERIAL] [--score-mask MASK.png] [--occlusion-mask MASK.png] [--score-frame INDEX]"
                              " [--sequence COUNT] [--scores-only] [--static-geometry] [--texture IMAGE]"
-                             " [--base-color LINEAR_R LINEAR_G LINEAR_B] [--export-leg-frame NEW_DIR]\n";
+                             " [--base-color LINEAR_R LINEAR_G LINEAR_B] [--export-leg-frame NEW_DIR | --export-surface-frame NEW_DIR [--surface-palette FILE]]\n";
                 return 2;
             }
             dt = std::stod(argv[3]);
@@ -1137,13 +1137,17 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
             worldTexture = std::make_unique<WorldSpaceTriplanarTexture>(texturePath);
 
         if (scoreFrame >= schedule.count()) throw std::runtime_error("Score frame is outside the evaluation schedule");
-        if (!legFrameDirectory.empty()) {
-            if (!meshPath.empty()) throw std::runtime_error("Leg IDs require a labelled grammar scene; external OBJ triangles carry no ownership");
-            if (!fixedBaseColor) throw std::runtime_error("Leg export requires --base-color R G B so rendered appearances are independent of the target image");
-            if (scoreFrame < 0 && schedule.count() != 1)
-                throw std::runtime_error("Select a single leg export frame with --score-frame INDEX or --sequence 1");
+        if (!palettePath.empty()) {
+            if (!allSurfaces) throw std::runtime_error("--surface-palette requires --export-surface-frame");
+            palette = leg_frame::readPalette(palettePath);
         }
-        const bool scoreOnly = scoresOnlyRequested || scoreFrame >= 0 || !legFrameDirectory.empty();
+        if (!frameDirectory.empty()) {
+            if (!meshPath.empty()) throw std::runtime_error("Surface IDs require a labelled grammar scene; external OBJ triangles carry no ownership");
+            if (!fixedBaseColor) throw std::runtime_error("A labelled frame requires --base-color R G B so rendered appearances are independent of the target image");
+            if (scoreFrame < 0 && schedule.count() != 1)
+                throw std::runtime_error("Select a single labelled export frame with --score-frame INDEX or --sequence 1");
+        }
+        const bool scoreOnly = scoresOnlyRequested || scoreFrame >= 0 || !frameDirectory.empty();
         std::unique_ptr<unsigned char, decltype(&stbi_image_free)> scoreMask(nullptr, stbi_image_free);
         std::unique_ptr<unsigned char, decltype(&stbi_image_free)> occlusionMask(nullptr, stbi_image_free);
         const unsigned char* scoreMaskPixels = nullptr;
@@ -1268,7 +1272,7 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
             std::unique_ptr<ScreenArray> frameScreen;
             ScreenArray* screen = cachedScreen.get();
             if (!screen) {
-                frameScreen = std::make_unique<ScreenArray>(width, height, frameCamera, !legFrameDirectory.empty());
+                frameScreen = std::make_unique<ScreenArray>(width, height, frameCamera, !frameDirectory.empty(), allSurfaces);
                 frameScreen->sample(*grammar.context);
                 frameScreen->sampleMesh(triangles, meshMaterialState ? &*meshMaterialState : nullptr);
                 if (staticGeometry) {
@@ -1334,6 +1338,10 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
                 const auto gain = lightAt(cell, lighting, glm::vec3(frameCamera.eye), surface);
                 glm::vec3 baseColor = fixedBaseColor.value_or(
                     glm::vec3(linear(pixel[0]), linear(pixel[1]), linear(pixel[2])));
+                if (allSurfaces) {
+                    const auto& colour = palette[screen->owners()[offset]];
+                    if (colour) baseColor = *colour;
+                }
                 if (worldTexture && textureParameters.strength > 0 && std::isfinite(cell.depth))
                     baseColor = worldTexture->apply(baseColor, cell.position, cell.normal,
                                                     textureParameters.period, textureParameters.strength);
@@ -1342,8 +1350,8 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
                 return std::pair<glm::vec3, glm::vec3>(gain * baseColor, gain);
             };
 
-            if (!legFrameDirectory.empty()) {
-                leg_frame::write(legFrameDirectory, width, height, screen->owners(), screen->bindingCounts(),
+            if (!frameDirectory.empty()) {
+                leg_frame::write(frameDirectory, width, height, screen->owners(), screen->bindingCounts(), allSurfaces, palette,
                     index, grammarTime, seed, frameCamera, frameLookAt, *fixedBaseColor,
                     [&](int offset) { return shadePixel(offset).first; });
             }
@@ -2008,7 +2016,8 @@ int main(int argc, char** argv)
             std::cout << "screen-array --multi-image MANIFEST.json\n"
                          "screen-array --batch-manifest MANIFEST.json|MANIFEST.tsv\n"
                          "screen-array SCENE.p3d IMAGE DT DIMENSIONS SEED forward|backward [options]\n"
-                         "  --export-leg-frame NEW_DIR  Export one labelled grammar frame with explicit --base-color to rgb.npy and owner_id.npy\n";
+                         "  --export-leg-frame NEW_DIR  Export one labelled grammar frame with explicit --base-color to rgb.npy and owner_id.npy\n"
+                         "  --export-surface-frame NEW_DIR  Export chair surface IDs 1..8 with optional --surface-palette FILE\n";
             return 0;
         }
         if (argc == 3 && std::string(argv[1]) == "--batch-manifest") {

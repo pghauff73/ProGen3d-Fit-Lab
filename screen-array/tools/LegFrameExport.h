@@ -11,12 +11,52 @@
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <optional>
+#include <sstream>
 #include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace leg_frame {
+
+inline constexpr std::array<const char*,9> ownerNames = {
+    "other_or_background", "LegFL", "LegFR", "LegRL", "LegRR", "SeatSupport", "Backrest", "ArmLeft", "ArmRight"
+};
+inline constexpr std::size_t legOwnerCount = 5;
+using OwnerCounts = std::array<std::size_t,ownerNames.size()>;
+using Palette = std::array<std::optional<glm::vec3>,ownerNames.size()>;
+
+inline std::uint8_t ownerId(const std::string& name, bool allSurfaces)
+{
+    const auto count = allSurfaces ? ownerNames.size() : legOwnerCount;
+    for (std::size_t i=1; i<count; ++i)
+        if (name==ownerNames[i]) return static_cast<std::uint8_t>(i);
+    return 0;
+}
+
+inline Palette readPalette(const std::string& file)
+{
+    Palette colors{};
+    std::ifstream stream(file);
+    if (!stream) throw std::runtime_error("Cannot open surface palette: "+file);
+    std::string line;
+    while (std::getline(stream,line)) {
+        std::istringstream row(line);
+        row.imbue(std::locale::classic());
+        std::string name, extra;
+        glm::vec3 c;
+        if (!(row>>name)) continue;
+        const auto id = ownerId(name,true);
+        if (!id || colors[id] || !(row>>c.r>>c.g>>c.b) || row>>extra)
+            throw std::runtime_error("Invalid or duplicate surface palette row: "+name);
+        for (int k=0; k<3; ++k)
+            if (!(c[k]>=0 && c[k]<=1)) throw std::runtime_error("Invalid linear surface colour");
+        colors[id] = c;
+    }
+    if (stream.bad()) throw std::runtime_error("Cannot read surface palette");
+    return colors;
+}
 
 inline void writeNpyHeader(std::ostream& out, const char* dtype, const std::string& shape)
 {
@@ -78,7 +118,7 @@ private:
 // C-contiguous rows, top-left origin. Write little-endian IEEE float explicitly.
 template<class Shade, class Camera, class Vector>
 void write(const std::string& destination, int width, int height,
-    const std::vector<std::uint8_t>& owners, const std::array<std::size_t,5>& bindings,
+    const std::vector<std::uint8_t>& owners, const OwnerCounts& bindings, bool allSurfaces, const Palette& palette,
     int frameIndex, double grammarTime, unsigned long long seed, const Camera& camera,
     const Vector& look, const glm::vec3& baseColor, Shade shade)
 {
@@ -94,7 +134,7 @@ void write(const std::string& destination, int width, int height,
     auto rgb = outputFile(directory.path()/"rgb.npy");
     writeNpyHeader(rgb, "<f4", shape + ", 3");
     std::vector<unsigned char> row(static_cast<std::size_t>(width)*12);
-    std::array<std::size_t,5> pixels{};
+    OwnerCounts pixels{};
     std::size_t clipped = 0;
     for (int y=0; y<height; ++y) {
         for (int x=0; x<width; ++x) {
@@ -119,15 +159,34 @@ void write(const std::string& destination, int width, int height,
     auto metadata = outputFile(directory.path()/"frame.json");
     metadata << std::setprecision(17);
     const auto vector = [&](const auto& v) { metadata << '[' << v[0] << ',' << v[1] << ',' << v[2] << ']'; };
-    const auto counts = [&](const auto& v) { metadata << '[' << v[0] << ',' << v[1] << ',' << v[2] << ',' << v[3] << ',' << v[4] << ']'; };
-    metadata << "{\"schema\":1,\"width\":" << width << ",\"height\":" << height
+    const std::size_t count = allSurfaces ? ownerNames.size() : legOwnerCount;
+    const auto counts = [&](const auto& v) {
+        metadata << '[';
+        for (std::size_t i=0; i<count; ++i) { if (i) metadata << ','; metadata << v[i]; }
+        metadata << ']';
+    };
+    metadata << "{\"schema\":" << (allSurfaces ? 2 : 1) << ",\"width\":" << width << ",\"height\":" << height
         << ",\"frame_index\":" << frameIndex << ",\"grammar_time\":" << grammarTime << ",\"seed\":" << seed
         << ",\"origin\":\"top-left\",\"sampling\":\"pixel centres at (x+0.5,y+0.5) in image-edge coordinates\""
         << ",\"camera\":{\"eye\":"; vector(camera.eye);
     metadata << ",\"look_at\":"; vector(look);
     metadata << ",\"vertical_fov_degrees\":" << camera.fieldOfView << "},\"base_color\":"; vector(baseColor);
-    metadata << ",\"owner_ids\":{\"other_or_background\":0,\"LegFL\":1,\"LegFR\":2,\"LegRL\":3,\"LegRR\":4}"
-        << ",\"visible_pixel_counts_by_id\":"; counts(pixels);
+    metadata << ",\"owner_ids\":{";
+    for (std::size_t i=0; i<count; ++i) {
+        if (i) metadata << ',';
+        metadata << '"' << ownerNames[i] << "\":" << i;
+    }
+    metadata << '}';
+    if (allSurfaces) {
+        metadata << ",\"surface_albedos\":{";
+        for (std::size_t i=1; i<count; ++i) {
+            if (i>1) metadata << ',';
+            metadata << '"' << ownerNames[i] << "\":";
+            vector(palette[i].value_or(baseColor));
+        }
+        metadata << '}';
+    }
+    metadata << ",\"visible_pixel_counts_by_id\":"; counts(pixels);
     metadata << ",\"rasterized_primitive_counts_by_id\":"; counts(bindings);
     metadata << ",\"clipped_rgb_channels\":" << clipped
         << ",\"render\":{\"rgb\":{\"path\":\"rgb.npy\",\"encoding\":\"linear_npy\"},\"owner_id\":\"owner_id.npy\"}}\n";

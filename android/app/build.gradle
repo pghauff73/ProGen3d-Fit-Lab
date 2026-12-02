@@ -9,10 +9,10 @@ def nativeCrypto = providers.environmentVariable('FITLAB_OPENSSL_DIR')
     .getOrElse(new File(rootDir, '.native-deps/openssl-3.5.5').absolutePath)
 def nativeEnabled = !providers.gradleProperty('fitLabReferenceOnly').isPresent()
 
-// Package the two originals used by the Java chair-leg study from their shared source.
+// The leg fit and pixel walker share the repository’s four original chair views.
 def copyChairLegPhotos = tasks.register('copyChairLegPhotos', Sync) {
     from(rootProject.file('../screen-array/leg-matcher/inputs')) {
-        include 'Screenshot_20261129_082631_Chrome~2.webp', 'Screenshot_20261129_082610_Chrome.webp'
+        include '*.webp'
         into 'chair-leg-study'
     }
     into layout.buildDirectory.dir('generated/chairLegPhotoAssets')
@@ -37,8 +37,8 @@ android {
         minSdk 26
         targetSdk 35
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-        versionCode 5
-        versionName '0.4.1'
+        versionCode 6
+        versionName '0.5.0'
         buildConfigField 'boolean', 'NATIVE_SCREEN_ARRAY', nativeEnabled.toString()
         if (nativeEnabled) {
             ndk { abiFilters 'arm64-v8a' }

@@ -1,0 +1,80 @@
+{
+  "grammar": "Chair_Surface_Grid.p3d",
+  "states": [
+    0,
+    1,
+    2
+  ],
+  "base_color": [
+    0.5587629,
+    0.3746263,
+    0.1904901
+  ],
+  "surface_albedos": {
+    "SeatSupport": [
+      0.51,
+      0.47,
+      0.385
+    ],
+    "Backrest": [
+      0.51,
+      0.47,
+      0.385
+    ],
+    "ArmLeft": [
+      0.51,
+      0.47,
+      0.385
+    ],
+    "ArmRight": [
+      0.51,
+      0.47,
+      0.385
+    ]
+  },
+  "criteria": {
+    "min_coverage": 0.75,
+    "min_iou": 0.65,
+    "min_surface_coverage": 0.4,
+    "min_surface_iou": 0.35,
+    "max_absent_spill": 0
+  },
+  "views": {
+    "front": {
+      "role": "fit",
+      "image": "../../leg-matcher/inputs/Screenshot_20261129_082631_Chrome~2.webp",
+      "annotation": "front.json",
+      "camera": {
+        "eye": [
+          0.015091067415253987,
+          0.9368270321179897,
+          4.035795366758193
+        ],
+        "look_at": [
+          -0.007313965928377878,
+          0.7082675500741307,
+          0.03345445846208916
+        ],
+        "vertical_fov_degrees": 27
+      }
+    },
+    "oblique": {
+      "role": "fit",
+      "image": "../../leg-matcher/inputs/Screenshot_20261129_082610_Chrome.webp",
+      "annotation": "oblique.json",
+      "camera": {
+        "eye": [
+          -1.696439151701895,
+          1.1068974439240693,
+          3.887284149405361
+        ],
+        "look_at": [
+          0.017856344898244014,
+          0.6863586993497659,
+          -0.010958852965199951
+        ],
+        "vertical_fov_degrees": 27
+      }
+    }
+  }
+}

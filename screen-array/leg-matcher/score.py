@@ -1,5 +1,6 @@
 """Score visible, named chair legs against fixed photographic evidence.
 
+The default uses four leg IDs. Request surface_count=8 to score a complete named chair.
 Both RGB arrays use linear [0,1] values. Each ID raster holds only the nearest
 visible surface. IDs 1 through 4 are corresponding physical legs. ID 0 is a
 known nonleg or background. Optional IDs >=5 distinguish other labelled
@@ -63,14 +64,19 @@ def _counts(target,visible,matched,rgb,missing_cost,spill_cost):
 
 
 def score_view(photo,render,target_id,owner_id,valid=None,*,missing_cost=math.sqrt(3.0),
-               spill_cost=math.sqrt(3.0)):
+               spill_cost=math.sqrt(3.0), surface_count=4):
     """Return JSON-compatible score components, counts, ratios, and per-leg data.
 
     total = sum(||photo-render||₂ on same-leg overlap) + weighted misses + weighted spills.
-    No score term is divided by the rendered or intersected area. Aggregate
+    No score term is divided by the rendered or intersected area.
+    Set surface_count=8 for the full named-chair export. Aggregate
     IoU is label-sensitive micro-IoU: a swap contributes to both missing and
     spill counts. spatial_iou separately reports the four-leg silhouette IoU.
     """
+    if type(surface_count) is not int or surface_count not in (4,8):
+        raise ValueError('Expected four physical legs or eight chair surfaces')
+    other=surface_count+1
+    bins=other+1
     missing_cost=_cost(missing_cost,'missing_cost')
     spill_cost=_cost(spill_cost,'spill_cost')
     t=np.asarray(target_id);o=np.asarray(owner_id)
@@ -93,11 +99,11 @@ def score_view(photo,render,target_id,owner_id,valid=None,*,missing_cost=math.sq
         t=t[keep];o=o[keep]
     if t.size and (t.min()<0 or o.min()<0):
         raise ValueError('Negative unknown IDs must be excluded through valid')
-    # Compact cross-tabulation. ID zero and optional named nonlegs (group 5)
+    # Compact cross-tabulation. ID zero and optional named non-targets (last group)
     # remain separate so spill/missing diagnostics can distinguish them.
-    t=np.minimum(t,5).astype(np.uint8,copy=False)
-    o=np.minimum(o,5).astype(np.uint8,copy=False)
-    counts=np.bincount(6*t+o,minlength=36).reshape(6,6)
+    t=np.minimum(t,other).astype(np.uint8,copy=False)
+    o=np.minimum(o,other).astype(np.uint8,copy=False)
+    counts=np.bincount(bins*t+o,minlength=bins*bins).reshape(bins,bins)
     # The digest lets the selector verify fixed per-pixel target support and
     # target RGB between candidate renders, even when pixel counts coincide.
     ident=hashlib.blake2b(digest_size=16)
@@ -108,31 +114,31 @@ def score_view(photo,render,target_id,owner_id,valid=None,*,missing_cost=math.sq
         ident.update(b'mask')
         ident.update(np.packbits(keep).tobytes())
     ident.update(t.tobytes())
-    target_sites=np.flatnonzero((t>=1)&(t<=4))
+    target_sites=np.flatnonzero((t>=1)&(t<=surface_count))
     if keep is not None:target_sites=np.flatnonzero(keep)[target_sites]
     ident.update(np.ascontiguousarray(left[target_sites],dtype='<f8').tobytes())
-    overlap=(t==o)&(t>=1)&(t<=4)
+    overlap=(t==o)&(t>=1)&(t<=surface_count)
     indices=np.flatnonzero(overlap)
     source_indices=indices if keep is None else np.flatnonzero(keep)[indices]
     if indices.size:
         difference=np.subtract(left[source_indices],right[source_indices],dtype=np.float64)
         norm=np.sqrt(np.einsum('ij,ij->i',difference,difference))
-        colour_sums=np.bincount(t[indices],weights=norm,minlength=5)
+        colour_sums=np.bincount(t[indices],weights=norm,minlength=other)
     else:
-        colour_sums=np.zeros(5)
+        colour_sums=np.zeros(other)
     target_n=counts.sum(axis=1);visible_n=counts.sum(axis=0);diagonal=counts.diagonal()
     per_id={}
-    for leg in range(1,5):
+    for leg in range(1,other):
         part=_counts(target_n[leg],visible_n[leg],diagonal[leg],colour_sums[leg],missing_cost,spill_cost)
-        part.update(missing_to_id0=int(counts[leg,0]),missing_to_named_nonleg=int(counts[leg,5]),
-                    missing_to_different_leg=int(counts[leg,1:5].sum()-diagonal[leg]),
-                    spill_on_id0=int(counts[0,leg]),spill_on_named_nonleg=int(counts[5,leg]),
-                    spill_on_different_leg=int(counts[1:5,leg].sum()-diagonal[leg]))
+        part.update(missing_to_id0=int(counts[leg,0]),missing_to_named_nonleg=int(counts[leg,other]),
+                    missing_to_different_leg=int(counts[leg,1:other].sum()-diagonal[leg]),
+                    spill_on_id0=int(counts[0,leg]),spill_on_named_nonleg=int(counts[other,leg]),
+                    spill_on_different_leg=int(counts[1:other,leg].sum()-diagonal[leg]))
         per_id[str(leg)]=part
-    target_total=int(target_n[1:5].sum());visible_total=int(visible_n[1:5].sum())
-    matched=int(diagonal[1:5].sum());silhouette_inter=int(counts[1:5,1:5].sum())
+    target_total=int(target_n[1:other].sum());visible_total=int(visible_n[1:other].sum())
+    matched=int(diagonal[1:other].sum());silhouette_inter=int(counts[1:other,1:other].sum())
     silhouette_union=target_total+visible_total-silhouette_inter
-    result=_counts(target_total,visible_total,matched,math.fsum(colour_sums[1:5]),missing_cost,spill_cost)
+    result=_counts(target_total,visible_total,matched,math.fsum(colour_sums[1:other]),missing_cost,spill_cost)
     result.update(valid_pixels=int(t.size),excluded_pixels=int(np.prod(shape))-int(t.size),
                   identity_swaps=silhouette_inter-matched,spatial_intersection_pixels=silhouette_inter,
                   spatial_union_pixels=silhouette_union,spatial_iou=silhouette_inter/silhouette_union if silhouette_union else None,
@@ -169,14 +175,14 @@ def _at_leg(policy,name,leg,label,parse):
     return parse(p,label)
 
 
-def _audited_view(s,name):
+def _audited_view(s,name,surface_count):
     """Validate score fields and collect the candidate-independent view identity."""
     if not isinstance(s,Mapping) or not isinstance(s.get('per_id'),Mapping):
         raise ValueError(f'Invalid score_view record for {name}')
     try:
         source=_integer(s['valid_pixels'],'valid_pixels')
         parts=[]
-        for leg in range(1,5):
+        for leg in range(1,surface_count+1):
             row=s['per_id'][str(leg)]
             target,visible,matched=(_integer(row[k],k) for k in ('target_pixels','visible_pixels','matched_pixels'))
             if max(target,visible)>source or matched>min(target,visible):
@@ -187,8 +193,8 @@ def _audited_view(s,name):
             if raw>math.sqrt(3)*matched+1e-7*max(1,matched):
                 raise ValueError(f'RGB error exceeds the range or exists without support for {name}')
             parts.append((target,visible,matched,raw))
-        if set(s['per_id'])!={str(i) for i in range(1,5)}:
-            raise ValueError(f'Expected exactly physical legs 1 to 4 in {name}')
+        if set(s['per_id'])!={str(i) for i in range(1,surface_count+1)}:
+            raise ValueError(f'Expected surface IDs 1 through {surface_count} in {name}')
         target=sum(p[0] for p in parts);visible=sum(p[1] for p in parts);matched=sum(p[2] for p in parts)
         if target>source or visible>source:raise ValueError(f'Overlapping physical ownership in {name}')
         for key,n in [('target_pixels',target),('visible_pixels',visible),('matched_pixels',matched),
@@ -207,7 +213,7 @@ def _audited_view(s,name):
 
 
 def select_t(candidates,*,min_coverage,min_iou,max_absent_spill,view_weights=None,fit_views=None,
-             min_leg_coverage=None,min_leg_iou=None):
+             min_leg_coverage=None,min_leg_iou=None,surface_count=4):
     """Select the minimum raw-overlap RGB sum *after* all fixed eligibility gates.
 
     Each candidate is {'t': JSON-compatible parameter, 'views': {name: score_view(...)}}.
@@ -230,6 +236,8 @@ def select_t(candidates,*,min_coverage,min_iou,max_absent_spill,view_weights=Non
     reports both. Exact ties use first candidate order and list every tied index.
     The separately reported penalized diagnostic is never considered a match.
     """
+    if type(surface_count) is not int or surface_count not in (4,8):
+        raise ValueError('Expected four physical legs or eight chair surfaces')
     items=list(candidates)
     for c in items:
         if not isinstance(c,Mapping) or 't' not in c or c['t'] is None or not isinstance(c.get('views'),Mapping):
@@ -259,7 +267,7 @@ def select_t(candidates,*,min_coverage,min_iou,max_absent_spill,view_weights=Non
             entry=_at_view(policy,name,label)
             if isinstance(entry,Mapping):
                 for leg,value in entry.items():
-                    if str(leg) not in ('1','2','3','4'):raise ValueError(f'Unrecognized physical leg {leg}')
+                    if str(leg) not in {str(i) for i in range(1,surface_count+1)}:raise ValueError(f'Unrecognized physical leg {leg}')
                     parse(value,label)
             else:parse(entry,label)
     rows=[];reference={}
@@ -273,7 +281,7 @@ def select_t(candidates,*,min_coverage,min_iou,max_absent_spill,view_weights=Non
         reasons=[];records={};n_match=0;raw=[];weighted_raw=[];penalized=[];weighted_penalty=[]
         for name in views:
             if name not in candidate['views']:raise ValueError(f'Missing required fit view {name}')
-            parts,colour,ptotal,source=_audited_view(candidate['views'][name],name)
+            parts,colour,ptotal,source=_audited_view(candidate['views'][name],name,surface_count)
             if index==0:reference[name]=source
             elif reference[name]!=source:raise ValueError(f'Target support or comparison settings changed across t for {name}')
             target=sum(p[0] for p in parts);visible=sum(p[1] for p in parts);matched=sum(p[2] for p in parts)

@@ -42,6 +42,10 @@ Depending on the machine's jsoncpp pkg-config setup, pass `JSONCPP_LIBS` explici
 make -f ScreenArray.mk -j2 screen-array JSONCPP_LIBS=/usr/lib/x86_64-linux-gnu/libjsoncpp.so.26
 ```
 
+## Fit eight named chair surfaces
+
+The [two-photo chair surface fit](examples/chair-surface-fit/README.md) runs a single P3D grammar at different integer times, exports depth-tested part IDs and fixed-material linear RGB, applies per-view and per-surface gates, then ranks eligible times by the summed same-owner RGB distance. It accepts the original-image polygons exported by the Android pixel inspector and lossless ID/validity rasters.
+
 ## Multi-image fitting
 
 Run from the ProGen3D root, using the example manifest as a starting point:

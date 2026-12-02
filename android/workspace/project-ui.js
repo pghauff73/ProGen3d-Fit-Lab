@@ -70,7 +70,7 @@
   function changed(){
     session.project.inputRevision++;
     if(jobs.worker||jobs.audit||jobs.extraction)cancelJob('Input changed. The previous accepted result is kept.');
-    remember();
+    return remember();
   }
   function photoItem(entry,index,extra={}){
     return {id:crypto.randomUUID(),name:entry.name||names[index%6],url:entry.url,
@@ -1494,7 +1494,47 @@
     for(const [label,item] of files)list.append(button(label,()=>exportArtifact(item)));
     $('projectExportDialog').showModal();
   };
+  // The source inspector stores evidence on the original view and publishes
+  // explicitly accepted outlines through the normal project invalidation path.
+  window.FitLabFlowProject={
+    context(){
+      const project=session.project;
+      if(!project || session.page!=='patch')return null;
+      return {projectId:project.id,selected:session.view,face:project.patch.face,
+        views:project.views.map(photo=>({id:photo.id,name:photo.name,hash:photo.originalHash,role:photo.role,
+          mask:project.patch.views[photo.id]?.outline||[],exclusions:[photo.occlusion,
+            project.patch.views[photo.id]?.occlusion].filter(poly=>poly?.length>=3),
+          saved:photo.flowEvidence||null}))};
+    },
+    async save(projectId,viewId,hash,evidence){
+      const p=session.project,photo=p?.views.find(row=>row.id===viewId);
+      if(p?.id!==projectId || !photo || photo.originalHash!==hash)return false;
+      photo.flowEvidence=evidence;
+      return remember(p);
+    },
+    async apply(projectId,viewId,hash,record){
+      const p=session.project,photo=p?.views.find(row=>row.id===viewId);
+      if(p?.id!==projectId || !photo || photo.originalHash!==hash || !record.owner)return false;
+      if((p.patch.face==='back-front'&&record.owner!==6)||(p.patch.face==='seat-top'&&record.owner!==5)){
+        notify('The surface must match the named project face.');return false;
+      }
+      const annotation=patchView(photo);
+      if((annotation.anchors.length||annotation.outline.length)&&!confirm('Replace the landmarks and outline for this view with the reviewed surface?'))return false;
+      const normalized=([x,y])=>({x:x/record.width,y:y/record.height});
+      annotation.anchors=record.anchors.map(normalized);
+      annotation.outline=record.points.map(normalized);
+      annotation.included=true;
+      annotation.flowRecordId=record.id;
+      annotation.flowRevision=record.revision;
+      if(!p.patch.referenceId && photo.role==='fit')p.patch.referenceId=photo.id;
+      invalidatePatch(photo.id);
+      const ok=await changed();
+      if(p===session.project){renderWork();event('Reviewed source pixels applied to '+photo.name+'.');}
+      return ok;
+    }
+  };
   window.FitLabProjectBack=()=>{
+    if(window.FitLabFlowClose?.())return true;
     if(app.hidden){$('projectReturn').click();return true;}
     for(const id of ['projectTextureDialog','projectExportDialog'])if($(id).open){$(id).close();return true;}
     if(session.project){toProjects();return true;}return false;
