@@ -33,13 +33,17 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/fitlab-android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          mkdir -p evidence "$ANDROID_HOME/cmdline-tools"
+          mkdir -p evidence "$ANDROID_HOME/cmdline-tools" "$ANDROID_AVD_HOME"
           archive="$RUNNER_TEMP/android-commandline.zip"
           curl --fail --location --retry 2 -o "$archive" https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
           echo "7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee  $archive" | sha256sum --check
@@ -49,9 +53,21 @@ jobs:
           yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses > evidence/licenses.log
           set -o pipefail
           sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" "platforms;android-35" "build-tools;34.0.0" "$IMAGE"
-          echo no | avdmanager create avd --name fitlab35 --package "$IMAGE" --force
+          echo no | avdmanager create avd --name fitlab35 --path "$ANDROID_AVD_HOME/fitlab35.avd" --package "$IMAGE" --force
+          if [[ ! -f "$ANDROID_AVD_HOME/fitlab35.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/fitlab35.avd" > "$ANDROID_AVD_HOME/fitlab35.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x fitlab35
+          adb start-server
           "$ANDROID_HOME/emulator/emulator" -accel-check | tee evidence/acceleration.txt
           "$ANDROID_HOME/emulator/emulator" -avd fitlab35 -port 5554 -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 2048 > evidence/emulator.log 2>&1 &
+          guest=$!
+          for attempt in {1..60}; do
+            if ! kill -0 "$guest" 2>/dev/null; then cat evidence/emulator.log; exit 1; fi
+            if adb get-state 2>/dev/null | grep -qx device; then break; fi
+            sleep 2
+          done
+          adb get-state
 
       - name: Build and lint
         id: build
