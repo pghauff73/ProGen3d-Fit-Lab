@@ -127,7 +127,8 @@ public final class FitLabActivity extends Activity {
         if (isFinishing() || isDestroyed()) return;
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType(name.endsWith(".json") ? "application/json" : "text/plain");
+        // A generic type preserves the custom .p3d extension in the system document picker.
+        intent.setType(name.endsWith(".json") ? "application/json" : "application/octet-stream");
         intent.putExtra(Intent.EXTRA_TITLE, name);
         try {
             startActivityForResult(intent, SAVE_DOCUMENT);

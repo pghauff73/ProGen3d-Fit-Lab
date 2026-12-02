@@ -11,7 +11,7 @@ Fit Lab 0.1 (build 1) fits one editable chair grammar against six bundled synthe
 | Application | `au.com.progen3d.fitlab`, Android 8.0 / API 26 and later, target Android 15 / API 35 |
 | Toolchain | JDK 17, Gradle 8.9 wrapper, Android Gradle Plugin 8.7.3, compile SDK 35 |
 | Build | Debug app, instrumented test APK and lint completed in 68 Gradle tasks |
-| Size and signature | 89,858 bytes, v2 signature verified, ZIP alignment verified |
+| Size and signature | 96,739 bytes, v2 signature verified, ZIP alignment verified |
 | Debug certificate SHA-256 | `f5f41f371a5f4bb1e51c3936e877f7345b8a0f275a53712b3e011c815be743e1` |
 | Packaged workspace | Extracted HTML matched the editable sources byte for byte. Changing one JS file caused the build to fail. Regenerating the asset restored a successful check. |
 | Manifest | No requested Android permissions |

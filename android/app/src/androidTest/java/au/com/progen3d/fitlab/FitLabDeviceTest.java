@@ -68,6 +68,97 @@ public final class FitLabDeviceTest {
         fail(message);
     }
 
+    @Test public void workspaceControlsStepInspectDockAndType() throws Exception {
+        awaitCondition("!!window.FitLabWorkspace && document.getElementById('viewportCanvas').width > 1",
+                "Workspace controls did not initialize");
+
+        // Pause in the same browser turn as start so slow and fast devices exercise the same path.
+        int pausedFrames = ((Number) evaluate("""
+                (() => {
+                  const play = document.getElementById('play');
+                  if (FitLabWorkspace.state.status !== 'running') play.click();
+                  play.click();
+                  return FitLabWorkspace.state.counts.frames;
+                })()
+                """)).intValue();
+        awaitCondition("FitLabWorkspace.state.status === 'paused' && document.getElementById('play-label').textContent === 'Resume'",
+                "Pausing did not update the fit and its control");
+        evaluate("document.getElementById('step').click(); true");
+        awaitCondition("FitLabWorkspace.state.status === 'paused' && FitLabWorkspace.state.counts.frames === " + (pausedFrames + 1),
+                "Single-step did not advance exactly one view evaluation");
+
+        evaluate("""
+                (() => {
+                  document.getElementById('nav-viewport').click();
+                  const canvas = document.getElementById('viewportCanvas');
+                  const r = canvas.getBoundingClientRect();
+                  return canvas.dispatchEvent(new MouseEvent('click', {
+                    bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2
+                  }));
+                })()
+                """);
+        awaitCondition("""
+                (() => {
+                  const sample = FitLabWorkspace.events().filter(e => e.type === 'sample.inspect').at(-1)?.data;
+                  if (!sample || !document.getElementById('detailTitle').textContent.includes('pixel ' + sample.x + ', ' + sample.y)) return false;
+                  const shown = JSON.parse(document.getElementById('detailData').textContent);
+                  return document.getElementById('detailTag').textContent === sample.viewName
+                    && !document.querySelector('section[data-panel=details]').hidden
+                    && Number.isFinite(sample.depth) && Math.abs(shown.depth - sample.depth) < 0.00001
+                    && shown.rgb.length === 3 && shown.referenceRGB.length === 3;
+                })()
+                """, "Inspector did not show the sampled chair surface, depth and RGB");
+
+        evaluate("""
+                (() => {
+                  const panel = document.querySelector('section[data-panel=details]');
+                  panel.querySelector('button[aria-label="Calculation inspector panel options"]').click();
+                  const slider = panel.querySelector('input[type=range]');
+                  slider.value = '55';
+                  slider.dispatchEvent(new Event('input', {bubbles: true}));
+                  panel.querySelector('button[aria-label=Right]').click();
+                  return true;
+                })()
+                """);
+        assertEquals(Boolean.TRUE, evaluate("""
+                (() => {
+                  const panel = document.querySelector('section[data-panel=details]');
+                  const events = FitLabWorkspace.events().filter(e => e.group === 'ui' && e.data.panel === 'details');
+                  return panel.dataset.dock === 'right'
+                    && panel.querySelector('button[aria-label=Right]').getAttribute('aria-pressed') === 'true'
+                    && Number(getComputedStyle(panel).getPropertyValue('--fp-alpha')) === 0.55
+                    && events.some(e => e.type === 'panel.opacity' && e.data.opacity === 0.55)
+                    && events.some(e => e.type === 'panel.dock' && e.data.side === 'right');
+                })()
+                """));
+        assertEquals(pausedFrames + 1, ((Number) evaluate("FitLabWorkspace.state.counts.frames")).intValue());
+
+        evaluate("""
+                (() => {
+                  document.getElementById('nav-grammar').click();
+                  document.getElementById('keyboardOpen').click();
+                  document.getElementById('paramX').select();
+                  return true;
+                })()
+                """);
+        assertEquals(Boolean.TRUE, evaluate("!document.querySelector('section[data-panel=fit-keyboard]').hidden"));
+        evaluate("""
+                (() => {
+                  const board = document.querySelector('section[data-panel=fit-keyboard]');
+                  for (const key of ['numbers', '-', '0', '.', '2', '7', 'enter']) {
+                    board.querySelector('button[data-key="' + key + '"]').click();
+                  }
+                  return true;
+                })()
+                """);
+        awaitCondition("""
+                FitLabWorkspace.state.params.legX === -0.27 && FitLabWorkspace.state.counts.frames === 6
+                  && document.getElementById('sourceCode').textContent.includes('Start -> Chair(-0.27 ')
+                  && document.querySelector('section[data-panel=fit-keyboard]').hidden
+                  && FitLabWorkspace.events().some(e => e.type === 'keyboard.key' && e.data.key === 'Enter')
+                """, "Floating keyboard entry did not update the shared grammar and recalculate six views");
+    }
+
     @Test public void installedWorkspaceFitsEditsAndExportsSharedGrammar() throws Exception {
         awaitCondition("window.FitLabWorkspace?.state.status === 'complete'",
                 "Bundled workspace did not complete its automatic six-view fit");
@@ -91,7 +182,7 @@ public final class FitLabDeviceTest {
         // Real picker UI and document providers are exercised separately on a physical phone.
         IntentFilter filter = new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
         filter.addCategory(Intent.CATEGORY_OPENABLE);
-        filter.addDataType("text/plain");
+        filter.addDataType("application/octet-stream");
         File saved = File.createTempFile("fitlab-device-test-", ".p3d", activity.getCacheDir());
         Instrumentation.ActivityResult result = new Instrumentation.ActivityResult(
                 Activity.RESULT_OK, new Intent().setData(Uri.fromFile(saved)));
