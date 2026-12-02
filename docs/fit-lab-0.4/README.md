@@ -18,7 +18,7 @@ The documents here record the chair-only redesign, the screen-array evidence and
 
 ## Images
 
-The four `exec-*.png` files below are generated design concepts. They show proposed layouts and example numbers, not measured results from the APK. The other two images are browser workspace captures.
+The four `exec-*.png` files below are generated design concepts. They show proposed layouts and example numbers, not measured results from the APK. The other images are browser workspace captures.
 
 | Image | Content |
 | --- | --- |
@@ -28,5 +28,6 @@ The four `exec-*.png` files below are generated design concepts. They show propo
 | [Multi-image comparison concept](images/exec-41d5d177-b677-43e2-a91d-a68d2293b8da.png) | Full silhouette and linked-feature comparison |
 | [Earlier patch workspace](images/Fit-Lab-patch-workspace.png) | Browser capture of the 0.3 patch UI |
 | [0.4 chair result](images/Fit-Lab-0.4-result.png) | Browser capture of the 0.4 WebGL result using a synthetic chair fixture |
+| [Adjacent-pixel distance map](images/Fit-Lab-0.4-adjacent-pixel-map.png) | Browser capture of the registered patch’s eight-neighbor graph with one connected region selected |
 
 Only four generated concepts were present in the workspace. The ten-prompt document is retained in full.

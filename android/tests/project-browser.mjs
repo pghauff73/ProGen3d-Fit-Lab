@@ -132,6 +132,14 @@ try{
   await click('projectPatchCompare');
   await until(()=>seen('projectPatchEvidence'),'local patch compare');
   assert.match(await contents('projectPatchRows'),/Front right holdout/);
+  assert.match(await contents('projectNeighborSummary'),/neighbor connections.*connected regions/);
+  await ev("document.getElementById('projectNeighborThreshold').value='0';document.getElementById('projectNeighborThreshold').dispatchEvent(new Event('change'))");
+  assert.match(await contents('projectNeighborSummary'),/0 neighbor connections/);
+  await ev("document.getElementById('projectNeighborThreshold').value='0.005';document.getElementById('projectNeighborThreshold').dispatchEvent(new Event('change'))");
+  await ev("(()=>{const c=document.getElementById('projectNeighborCanvas'),r=c.getBoundingClientRect();c.dispatchEvent(new MouseEvent('click',{clientX:r.left+r.width/2,clientY:r.top+r.height/2}));c.scrollIntoView()})()");
+  assert.match(await contents('projectNeighborInspect'),/region.*direct links/i);
+  const neighborScreen=await command('Page.captureScreenshot',{format:'png'});
+  await writeFile(join(androidDir,'../docs/fit-lab-0.4/images/Fit-Lab-0.4-adjacent-pixel-map.png'),Buffer.from(neighborScreen.data,'base64'));
   await click('projectTextureOpen');
   await click('projectExtract');
   await until(()=>seen('projectTextureMap'),'appearance extraction');
@@ -150,6 +158,10 @@ try{
   assert.ok(pair.fixed.views[0].rendered_patch);
   assert.ok(pair.texture.views[0].rendered_patch);
   assert.equal(pair.fixed.views[0].rendered_patch.compared_pixels,pair.texture.views[0].rendered_patch.compared_pixels);
+  const adjacency=await ev("(async()=> (await FitLabStore.list()).find(p=>p.accepted).accepted.patch.fit.adjacency)()");
+  assert.equal(adjacency.threshold,.005);
+  assert.equal(adjacency.connectivity,8);
+  assert.ok(adjacency.views.some(view=>view.edges>0&&view.regions>1));
   await ev("document.querySelector('[data-close=projectTextureDialog]').click()");
   await click('projectExportOpen');
   await ev("document.querySelector('#projectExportItems button').click()");
@@ -164,7 +176,7 @@ try{
   await until(()=>ev("document.getElementById('projectResultTitle').textContent.includes('Accepted revision')"),'reopened accepted revision');
   assert.match(await contents('projectWarningCount'),/warnings/);
   assert.deepEqual(await ev('browserErrors'),[]);
-  console.log('Passed imported photo, persisted projects, fit, accepted revision, WebGL 2, desktop native bridge, report, ZIP, reload.');
+  console.log('Passed imported photo, persisted projects, fit, adjacent-pixel map, accepted revision, WebGL 2, desktop native bridge, report, ZIP, reload.');
   socket.close();
 }finally{
   if(chrome.exitCode===null){const exited=once(chrome,'exit');chrome.kill();await exited;}

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const $=id=>document.getElementById(id),app=$('projectApp'),chair=window.FitLabChair,store=window.FitLabStore;
-  const session={project:null,items:[],page:'projects',view:null,mode:'photo',marker:'outline',cursor:null,evidence:'warnings',textureTab:'sources'};
+  const session={project:null,items:[],page:'projects',view:null,mode:'photo',marker:'outline',cursor:null,evidence:'warnings',textureTab:'sources',neighborSelection:null};
   const images=new Map(), jobs={worker:null,audit:null,extraction:null};
   let viewer=null,meshKey='',drawCounter=0,openImport=null,noticeTimer=0,comparison=null,pendingTextureUndo=null;
   const names=['Front','Front left','Left','Rear left','Rear','Front right'];
@@ -82,7 +82,8 @@
   function createProject(name='Untitled chair'){
     return {id:crypto.randomUUID(),schema:1,name,updated:Date.now(),inputRevision:0,fov:40,scaleMM:null,
       refine:false,params:chair.parameters(),views:[],accepted:null,
-      patch:{id:crypto.randomUUID(),face:'back-front',referenceId:null,views:{},fit:null,texture:null,locked:false,transform:transformDefault()}};
+      patch:{id:crypto.randomUUID(),face:'back-front',referenceId:null,views:{},fit:null,texture:null,locked:false,
+        adjacencyThreshold:.005,transform:transformDefault()}};
   }
   function closeViewer(){
     viewer?.dispose();viewer=null;meshKey='';drawCounter++;
@@ -954,7 +955,7 @@
       eventObject.target.value=p.patch.face;return;
     }
     p.patch={id:crypto.randomUUID(),face:eventObject.target.value,referenceId:null,views:{},fit:null,texture:null,
-      locked:false,transform:transformDefault()};
+      locked:false,adjacencyThreshold:p.patch.adjacencyThreshold??.005,transform:transformDefault()};
     comparison=null;changed();renderWork();
   };
   function patchSources(p){
@@ -966,6 +967,17 @@
     canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);
     return ctx.getImageData(0,0,canvas.width,canvas.height);
+  }
+  function buildNeighborMaps(aligned,threshold){
+    const maps=new Map(),views=[];
+    for(const [id,source] of aligned){
+      const graph=FitLabPixelNeighbors.map(source.rgb,source.mask,FitLabPatchFit.size,FitLabPatchFit.size,threshold);
+      maps.set(id,graph);
+      views.push({id,role:session.project.views.find(view=>view.id===id)?.role,
+        validPixels:graph.validPixels,edges:graph.edges,regions:graph.components.length,
+        largestRegion:Math.max(0,...graph.components.map(region=>region.size))});
+    }
+    return {maps,summary:{threshold,metric:'Euclidean linear RGB',connectivity:8,views}};
   }
   async function comparePatches(quiet=false){
     const p=session.project,inputRevision=p.inputRevision,ref=p.patch.referenceId;
@@ -989,9 +1001,12 @@
           iou:footprint&&view.outline.length>=3?FitLabPatchFit.overlap(footprint.mask,data.mask):null});
       }
       if(p!==session.project||p.inputRevision!==inputRevision)return;
-      comparison={aligned,footprint,rows,reference:ref};
+      const adjacency=buildNeighborMaps(aligned,p.patch.adjacencyThreshold??.005);
+      comparison={aligned,footprint,rows,reference:ref,neighbors:adjacency.maps};
+      session.neighborSelection=null;
       p.patch.fit={
         footprint:footprint?{cornerHandleRatios:footprint.ratios,armLengths:footprint.lengths,orientationRadians:footprint.angle,meanFitIoU:footprint.meanIoU}:null,
+        adjacency:adjacency.summary,
         evidence:eligible.map(view=>{
           const row=rows.get(view.id);
           return {id:view.id,role:view.role,outlineIoU:row.iou,meanLinearRgb:row.rgb?.meanRgb??null,
@@ -1019,6 +1034,76 @@
     }
     ctx.putImageData(out,0,0);
   }
+  function drawNeighborMap(){
+    if(!comparison)return;
+    const p=session.project,view=activeView();
+    const id=comparison.neighbors.has(view?.id)?view.id:comparison.reference;
+    const photo=p.views.find(item=>item.id===id),graph=comparison.neighbors.get(id);
+    const rgb=comparison.aligned.get(id).rgb;
+    const canvas=$('projectNeighborCanvas'),ctx=canvas.getContext('2d'),step=canvas.width/graph.width;
+    const selected=session.neighborSelection?.viewId===id?session.neighborSelection:null;
+    const colour=label=>'hsl('+((label*137.508+181)%360)+' 84% 68%)';
+    ctx.fillStyle='#182d43';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.lineCap='round';
+    for(let y=0;y<graph.height;y++)for(let x=0;x<graph.width;x++){
+      const index=y*graph.width+x,label=graph.labels[index];
+      if(label<0)continue;
+      const active=!selected||selected.label===label;
+      ctx.strokeStyle=active?colour(label):'#38516a';
+      ctx.lineWidth=active?1.55:.8;
+      for(const {dx,dy,bit} of FitLabPixelNeighbors.forward){
+        if(!(graph.links[index]&(1<<bit)))continue;
+        if(active){
+          const neighbor=((y+dy)*graph.width+x+dx)*3,here=index*3;
+          const distance=Math.hypot(rgb[here]-rgb[neighbor],rgb[here+1]-rgb[neighbor+1],rgb[here+2]-rgb[neighbor+2]);
+          const hue=195-160*Math.min(1,distance/Math.max(graph.threshold,1e-9));
+          ctx.strokeStyle='hsl('+hue+' 96% 72%)';
+        }
+        ctx.beginPath();ctx.moveTo((x+.5)*step,(y+.5)*step);
+        ctx.lineTo((x+dx+.5)*step,(y+dy+.5)*step);ctx.stroke();
+      }
+      ctx.fillStyle=active?colour(label):'#38516a';
+      ctx.fillRect((x+.5)*step-1.6,(y+.5)*step-1.6,3.2,3.2);
+    }
+    const largest=Math.max(0,...graph.components.map(region=>region.size));
+    $('projectNeighborSummary').textContent=photo.name+' · '+graph.validPixels+' valid pixels · '+
+      graph.edges+' neighbor connections · '+graph.components.length+' connected regions · largest '+largest+' pixels.';
+    if(!selected)$('projectNeighborInspect').textContent='Tap a pixel to inspect its connected region. Excluded and outside pixels have no links.';
+  }
+  $('projectNeighborCanvas').onclick=eventObject=>{
+    if(!comparison)return;
+    const active=activeView(),id=comparison.neighbors.has(active?.id)?active.id:comparison.reference;
+    const graph=comparison.neighbors.get(id),rect=eventObject.currentTarget.getBoundingClientRect();
+    const x=Math.floor((eventObject.clientX-rect.left)*graph.width/rect.width);
+    const y=Math.floor((eventObject.clientY-rect.top)*graph.height/rect.height);
+    if(x<0||y<0||x>=graph.width||y>=graph.height)return;
+    const label=graph.labels[y*graph.width+x];
+    if(label<0){
+      session.neighborSelection=null;
+      $('projectNeighborInspect').textContent='Pixel '+(x+1)+', '+(y+1)+' is outside the included patch or excluded.';
+    }else{
+      const region=graph.components[label],neighbors=FitLabPixelNeighbors.neighbors(graph,x,y);
+      session.neighborSelection={viewId:id,label};
+      $('projectNeighborInspect').textContent='Pixel '+(x+1)+', '+(y+1)+' · region '+(label+1)+
+        ' has '+region.size+' pixels and '+region.edges+' connections · direct links: '+
+        (neighbors.length?neighbors.join(', '):'none')+'.';
+    }
+    drawNeighborMap();
+  };
+  $('projectNeighborThreshold').onchange=eventObject=>{
+    if(!comparison)return;
+    const value=eventObject.target.valueAsNumber,p=session.project;
+    if(!Number.isFinite(value)||value<0||value>Math.sqrt(3)){
+      eventObject.target.value=p.patch.adjacencyThreshold??.005;
+      notify('Enter a linear RGB threshold from 0 to 1.732.');return;
+    }
+    p.patch.adjacencyThreshold=value;
+    const adjacency=buildNeighborMaps(comparison.aligned,value);
+    comparison.neighbors=adjacency.maps;
+    p.patch.fit.adjacency=adjacency.summary;
+    session.neighborSelection=null;
+    remember(p);drawNeighborMap();
+  };
   function renderPatchComparison(){
     hidden('projectPatchEvidence',!comparison);
     if(!comparison)return;
@@ -1026,6 +1111,8 @@
     patchCrop($('projectPatchReferenceImage'),aligned.get(reference));
     patchCrop($('projectPatchCurrentImage'),aligned.get(view?.id));
     patchCrop($('projectPatchResidual'),null,rows.get(view?.id)?.rgb?.residual);
+    $('projectNeighborThreshold').value=session.project.patch.adjacencyThreshold??.005;
+    drawNeighborMap();
     const list=$('projectPatchRows');list.replaceChildren();
     list.append(e('p',footprint?'Fit mean outline IoU '+format(footprint.meanIoU)+' · dotted yellow boundary'
       :'Trace independent outlines in two Fit photos for a shared footprint.'));

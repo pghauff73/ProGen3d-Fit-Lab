@@ -322,6 +322,10 @@ button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visib
 .project-patch-crops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .project-patch-crops canvas{width:100%;aspect-ratio:1;display:block;border-radius:6px}
 .project-patch-crops figcaption{font-size:.82rem}
+.project-neighbor-map{display:grid;gap:9px;border-top:1px solid #d4e0eb;padding-top:12px}
+.project-neighbor-map canvas{width:min(100%,384px);height:auto;aspect-ratio:1;display:block;border-radius:9px;background:#182d43;touch-action:manipulation}
+.project-neighbor-map .project-field{min-width:140px}
+.project-neighbor-map p{font-size:.85rem}
 .project-status{position:absolute;bottom:10px;left:10px;right:10px;z-index:5;background:#193c57;color:white;padding:10px 14px;border-radius:8px;pointer-events:none}
 .project-export-items{display:grid;gap:8px}
 .project-export-items button{text-align:left}
@@ -2066,6 +2070,14 @@ if(nativeMode)nativeConnect();else setTimeout(()=>{if(state.status==='idle'&&!do
        <figure><canvas id="projectPatchCurrentImage" width="48" height="48"></canvas><figcaption>Selected photo</figcaption></figure>
        <figure><canvas id="projectPatchResidual" width="48" height="48"></canvas><figcaption>Photo RGB residual</figcaption></figure>
       </div>
+      <div class="project-neighbor-map">
+       <div class="project-section-head"><div><h3>Adjacent pixel visual distance</h3><p>Connect left, right, up, down and diagonal neighbors when their linear RGB distance is below the threshold.</p></div>
+        <label class="project-field">RGB threshold <input id="projectNeighborThreshold" type="number" min="0" max="1.732" step="0.001" value="0.005"></label></div>
+       <canvas id="projectNeighborCanvas" width="384" height="384" aria-label="Eight-neighbor pixel connections; tap a region to inspect it"></canvas>
+       <p class="project-micro">Cyan links have closer colors; amber links approach the threshold. Each connected region shares a dot color.</p>
+       <p id="projectNeighborSummary" role="status"></p>
+       <p id="projectNeighborInspect" class="project-micro">Tap a pixel to inspect its connected region.</p>
+      </div>
       <div id="projectPatchRows"></div>
      </div>
     </section>
@@ -2838,6 +2850,89 @@ self.onmessage = ({data}) => {
   }
   window.FitLabTexture={extract,importTexture,placement,uv};
 })();
+</script>
+<script>/* Eight-neighbor graph over a registered patch's linear RGB pixels. */
+((scope) => {
+  'use strict';
+  // Keep each undirected edge once. Bit positions run N, NE, E, SE, S, SW, W, NW.
+  const forward=[
+    {dx:1,dy:0,bit:2,reverse:6},
+    {dx:1,dy:1,bit:3,reverse:7},
+    {dx:0,dy:1,bit:4,reverse:0},
+    {dx:-1,dy:1,bit:5,reverse:1}
+  ];
+  const directions=['N','NE','E','SE','S','SW','W','NW'];
+  function map(rgb,mask,width,height,threshold) {
+    const length=width*height;
+    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
+       rgb.length!==length*3||mask.length!==length||
+       !Number.isFinite(threshold)||threshold<0||threshold>Math.sqrt(3))
+      throw new Error('Invalid adjacent-pixel map input.');
+    const parent=new Int32Array(length).fill(-1),weight=new Uint32Array(length);
+    const links=new Uint8Array(length),degree=new Uint8Array(length);
+    let validPixels=0,edges=0;
+    for(let i=0;i<length;i++){
+      const k=i*3;
+      if(mask[i]===1&&Number.isFinite(rgb[k])&&Number.isFinite(rgb[k+1])&&Number.isFinite(rgb[k+2])){
+        parent[i]=i;weight[i]=1;validPixels++;
+      }
+    }
+    function root(i) {
+      while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}
+      return i;
+    }
+    function join(a,b) {
+      a=root(a);b=root(b);
+      if(a===b)return;
+      if(weight[a]<weight[b]) [a,b]=[b,a];
+      parent[b]=a;weight[a]+=weight[b];
+    }
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const i=y*width+x;
+      if(parent[i]<0)continue;
+      for(const {dx,dy,bit,reverse} of forward){
+        const nx=x+dx,ny=y+dy;
+        if(nx<0||nx>=width||ny>=height)continue;
+        const j=ny*width+nx;
+        if(parent[j]<0)continue;
+        const a=i*3,b=j*3;
+        const distance=Math.hypot(rgb[a]-rgb[b],rgb[a+1]-rgb[b+1],rgb[a+2]-rgb[b+2]);
+        if(distance>=threshold)continue;
+        links[i]|=1<<bit;links[j]|=1<<reverse;
+        degree[i]++;degree[j]++;edges++;
+        join(i,j);
+      }
+    }
+    const labels=new Int32Array(length).fill(-1),ids=new Map(),components=[];
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const i=y*width+x;
+      if(parent[i]<0)continue;
+      const ancestor=root(i);
+      let id=ids.get(ancestor);
+      if(id===undefined){
+        id=components.length;ids.set(ancestor,id);
+        components.push({id,size:0,edges:0,minX:x,minY:y,maxX:x,maxY:y});
+      }
+      labels[i]=id;
+      const region=components[id];
+      region.size++;
+      region.minX=Math.min(region.minX,x);region.maxX=Math.max(region.maxX,x);
+      region.minY=Math.min(region.minY,y);region.maxY=Math.max(region.maxY,y);
+    }
+    for(let i=0;i<length;i++){
+      if(labels[i]<0)continue;
+      for(const {bit} of forward)if(links[i]&(1<<bit))components[labels[i]].edges++;
+    }
+    return {width,height,threshold,metric:'Euclidean linear RGB',connectivity:8,
+      validPixels,edges,components,labels,links,degree};
+  }
+  function neighbors(graph,x,y){
+    if(x<0||y<0||x>=graph.width||y>=graph.height)return [];
+    const bits=graph.links[y*graph.width+x];
+    return directions.filter((_,index)=>bits&(1<<index));
+  }
+  scope.FitLabPixelNeighbors={map,neighbors,directions,forward};
+})(globalThis);
 </script>
 <script>(()=>{/**
  * @license
@@ -6712,7 +6807,7 @@ varying vec3 surfaceNormal;
 <script>(() => {
   'use strict';
   const $=id=>document.getElementById(id),app=$('projectApp'),chair=window.FitLabChair,store=window.FitLabStore;
-  const session={project:null,items:[],page:'projects',view:null,mode:'photo',marker:'outline',cursor:null,evidence:'warnings',textureTab:'sources'};
+  const session={project:null,items:[],page:'projects',view:null,mode:'photo',marker:'outline',cursor:null,evidence:'warnings',textureTab:'sources',neighborSelection:null};
   const images=new Map(), jobs={worker:null,audit:null,extraction:null};
   let viewer=null,meshKey='',drawCounter=0,openImport=null,noticeTimer=0,comparison=null,pendingTextureUndo=null;
   const names=['Front','Front left','Left','Rear left','Rear','Front right'];
@@ -6793,7 +6888,8 @@ varying vec3 surfaceNormal;
   function createProject(name='Untitled chair'){
     return {id:crypto.randomUUID(),schema:1,name,updated:Date.now(),inputRevision:0,fov:40,scaleMM:null,
       refine:false,params:chair.parameters(),views:[],accepted:null,
-      patch:{id:crypto.randomUUID(),face:'back-front',referenceId:null,views:{},fit:null,texture:null,locked:false,transform:transformDefault()}};
+      patch:{id:crypto.randomUUID(),face:'back-front',referenceId:null,views:{},fit:null,texture:null,locked:false,
+        adjacencyThreshold:.005,transform:transformDefault()}};
   }
   function closeViewer(){
     viewer?.dispose();viewer=null;meshKey='';drawCounter++;
@@ -7665,7 +7761,7 @@ varying vec3 surfaceNormal;
       eventObject.target.value=p.patch.face;return;
     }
     p.patch={id:crypto.randomUUID(),face:eventObject.target.value,referenceId:null,views:{},fit:null,texture:null,
-      locked:false,transform:transformDefault()};
+      locked:false,adjacencyThreshold:p.patch.adjacencyThreshold??.005,transform:transformDefault()};
     comparison=null;changed();renderWork();
   };
   function patchSources(p){
@@ -7677,6 +7773,17 @@ varying vec3 surfaceNormal;
     canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);
     return ctx.getImageData(0,0,canvas.width,canvas.height);
+  }
+  function buildNeighborMaps(aligned,threshold){
+    const maps=new Map(),views=[];
+    for(const [id,source] of aligned){
+      const graph=FitLabPixelNeighbors.map(source.rgb,source.mask,FitLabPatchFit.size,FitLabPatchFit.size,threshold);
+      maps.set(id,graph);
+      views.push({id,role:session.project.views.find(view=>view.id===id)?.role,
+        validPixels:graph.validPixels,edges:graph.edges,regions:graph.components.length,
+        largestRegion:Math.max(0,...graph.components.map(region=>region.size))});
+    }
+    return {maps,summary:{threshold,metric:'Euclidean linear RGB',connectivity:8,views}};
   }
   async function comparePatches(quiet=false){
     const p=session.project,inputRevision=p.inputRevision,ref=p.patch.referenceId;
@@ -7700,9 +7807,12 @@ varying vec3 surfaceNormal;
           iou:footprint&&view.outline.length>=3?FitLabPatchFit.overlap(footprint.mask,data.mask):null});
       }
       if(p!==session.project||p.inputRevision!==inputRevision)return;
-      comparison={aligned,footprint,rows,reference:ref};
+      const adjacency=buildNeighborMaps(aligned,p.patch.adjacencyThreshold??.005);
+      comparison={aligned,footprint,rows,reference:ref,neighbors:adjacency.maps};
+      session.neighborSelection=null;
       p.patch.fit={
         footprint:footprint?{cornerHandleRatios:footprint.ratios,armLengths:footprint.lengths,orientationRadians:footprint.angle,meanFitIoU:footprint.meanIoU}:null,
+        adjacency:adjacency.summary,
         evidence:eligible.map(view=>{
           const row=rows.get(view.id);
           return {id:view.id,role:view.role,outlineIoU:row.iou,meanLinearRgb:row.rgb?.meanRgb??null,
@@ -7730,6 +7840,76 @@ varying vec3 surfaceNormal;
     }
     ctx.putImageData(out,0,0);
   }
+  function drawNeighborMap(){
+    if(!comparison)return;
+    const p=session.project,view=activeView();
+    const id=comparison.neighbors.has(view?.id)?view.id:comparison.reference;
+    const photo=p.views.find(item=>item.id===id),graph=comparison.neighbors.get(id);
+    const rgb=comparison.aligned.get(id).rgb;
+    const canvas=$('projectNeighborCanvas'),ctx=canvas.getContext('2d'),step=canvas.width/graph.width;
+    const selected=session.neighborSelection?.viewId===id?session.neighborSelection:null;
+    const colour=label=>'hsl('+((label*137.508+181)%360)+' 84% 68%)';
+    ctx.fillStyle='#182d43';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.lineCap='round';
+    for(let y=0;y<graph.height;y++)for(let x=0;x<graph.width;x++){
+      const index=y*graph.width+x,label=graph.labels[index];
+      if(label<0)continue;
+      const active=!selected||selected.label===label;
+      ctx.strokeStyle=active?colour(label):'#38516a';
+      ctx.lineWidth=active?1.55:.8;
+      for(const {dx,dy,bit} of FitLabPixelNeighbors.forward){
+        if(!(graph.links[index]&(1<<bit)))continue;
+        if(active){
+          const neighbor=((y+dy)*graph.width+x+dx)*3,here=index*3;
+          const distance=Math.hypot(rgb[here]-rgb[neighbor],rgb[here+1]-rgb[neighbor+1],rgb[here+2]-rgb[neighbor+2]);
+          const hue=195-160*Math.min(1,distance/Math.max(graph.threshold,1e-9));
+          ctx.strokeStyle='hsl('+hue+' 96% 72%)';
+        }
+        ctx.beginPath();ctx.moveTo((x+.5)*step,(y+.5)*step);
+        ctx.lineTo((x+dx+.5)*step,(y+dy+.5)*step);ctx.stroke();
+      }
+      ctx.fillStyle=active?colour(label):'#38516a';
+      ctx.fillRect((x+.5)*step-1.6,(y+.5)*step-1.6,3.2,3.2);
+    }
+    const largest=Math.max(0,...graph.components.map(region=>region.size));
+    $('projectNeighborSummary').textContent=photo.name+' · '+graph.validPixels+' valid pixels · '+
+      graph.edges+' neighbor connections · '+graph.components.length+' connected regions · largest '+largest+' pixels.';
+    if(!selected)$('projectNeighborInspect').textContent='Tap a pixel to inspect its connected region. Excluded and outside pixels have no links.';
+  }
+  $('projectNeighborCanvas').onclick=eventObject=>{
+    if(!comparison)return;
+    const active=activeView(),id=comparison.neighbors.has(active?.id)?active.id:comparison.reference;
+    const graph=comparison.neighbors.get(id),rect=eventObject.currentTarget.getBoundingClientRect();
+    const x=Math.floor((eventObject.clientX-rect.left)*graph.width/rect.width);
+    const y=Math.floor((eventObject.clientY-rect.top)*graph.height/rect.height);
+    if(x<0||y<0||x>=graph.width||y>=graph.height)return;
+    const label=graph.labels[y*graph.width+x];
+    if(label<0){
+      session.neighborSelection=null;
+      $('projectNeighborInspect').textContent='Pixel '+(x+1)+', '+(y+1)+' is outside the included patch or excluded.';
+    }else{
+      const region=graph.components[label],neighbors=FitLabPixelNeighbors.neighbors(graph,x,y);
+      session.neighborSelection={viewId:id,label};
+      $('projectNeighborInspect').textContent='Pixel '+(x+1)+', '+(y+1)+' · region '+(label+1)+
+        ' has '+region.size+' pixels and '+region.edges+' connections · direct links: '+
+        (neighbors.length?neighbors.join(', '):'none')+'.';
+    }
+    drawNeighborMap();
+  };
+  $('projectNeighborThreshold').onchange=eventObject=>{
+    if(!comparison)return;
+    const value=eventObject.target.valueAsNumber,p=session.project;
+    if(!Number.isFinite(value)||value<0||value>Math.sqrt(3)){
+      eventObject.target.value=p.patch.adjacencyThreshold??.005;
+      notify('Enter a linear RGB threshold from 0 to 1.732.');return;
+    }
+    p.patch.adjacencyThreshold=value;
+    const adjacency=buildNeighborMaps(comparison.aligned,value);
+    comparison.neighbors=adjacency.maps;
+    p.patch.fit.adjacency=adjacency.summary;
+    session.neighborSelection=null;
+    remember(p);drawNeighborMap();
+  };
   function renderPatchComparison(){
     hidden('projectPatchEvidence',!comparison);
     if(!comparison)return;
@@ -7737,6 +7917,8 @@ varying vec3 surfaceNormal;
     patchCrop($('projectPatchReferenceImage'),aligned.get(reference));
     patchCrop($('projectPatchCurrentImage'),aligned.get(view?.id));
     patchCrop($('projectPatchResidual'),null,rows.get(view?.id)?.rgb?.residual);
+    $('projectNeighborThreshold').value=session.project.patch.adjacencyThreshold??.005;
+    drawNeighborMap();
     const list=$('projectPatchRows');list.replaceChildren();
     list.append(e('p',footprint?'Fit mean outline IoU '+format(footprint.meanIoU)+' · dotted yellow boundary'
       :'Trace independent outlines in two Fit photos for a shared footprint.'));

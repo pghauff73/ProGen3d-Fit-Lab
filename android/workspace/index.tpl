@@ -162,6 +162,14 @@
        <figure><canvas id="projectPatchCurrentImage" width="48" height="48"></canvas><figcaption>Selected photo</figcaption></figure>
        <figure><canvas id="projectPatchResidual" width="48" height="48"></canvas><figcaption>Photo RGB residual</figcaption></figure>
       </div>
+      <div class="project-neighbor-map">
+       <div class="project-section-head"><div><h3>Adjacent pixel visual distance</h3><p>Connect left, right, up, down and diagonal neighbors when their linear RGB distance is below the threshold.</p></div>
+        <label class="project-field">RGB threshold <input id="projectNeighborThreshold" type="number" min="0" max="1.732" step="0.001" value="0.005"></label></div>
+       <canvas id="projectNeighborCanvas" width="384" height="384" aria-label="Eight-neighbor pixel connections; tap a region to inspect it"></canvas>
+       <p class="project-micro">Cyan links have closer colors; amber links approach the threshold. Each connected region shares a dot color.</p>
+       <p id="projectNeighborSummary" role="status"></p>
+       <p id="projectNeighborInspect" class="project-micro">Tap a pixel to inspect its connected region.</p>
+      </div>
       <div id="projectPatchRows"></div>
      </div>
     </section>
@@ -230,6 +238,7 @@ self.onmessage = ({data}) => {
 <script>/* @include chair-model.js */</script>
 <script>/* @include project-store.js */</script>
 <script>/* @include project-texture.js */</script>
+<script>/* @include pixel-neighbors.js */</script>
 <script>/* @include viewer-bundle.js */</script>
 <script>/* @include project-ui.js */</script>
 </body></html>

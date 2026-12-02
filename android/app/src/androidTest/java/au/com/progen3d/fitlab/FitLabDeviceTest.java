@@ -315,6 +315,10 @@ public final class FitLabDeviceTest {
         awaitCondition("!document.getElementById('projectPatchEvidence').hidden",
                 "Registered patch comparison did not finish");
         assertTrue((Boolean) evaluate("document.getElementById('projectPatchRows').textContent.includes('Front right holdout')"));
+        assertTrue((Boolean) evaluate("document.getElementById('projectNeighborSummary').textContent.includes('neighbor connections')"));
+        evaluate("document.getElementById('projectNeighborThreshold').value='0';"
+                + "document.getElementById('projectNeighborThreshold').dispatchEvent(new Event('change')); true");
+        assertTrue((Boolean) evaluate("document.getElementById('projectNeighborSummary').textContent.includes('0 neighbor connections')"));
         evaluate("document.getElementById('projectTextureOpen').click(); document.getElementById('projectExtract').click(); true");
         awaitCondition("!document.getElementById('projectTextureMap').hidden",
                 "Two fit photos did not produce a supported texture");
