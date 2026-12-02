@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111719"><meta name="color-scheme" content="dark"><title>ProGen3D Fit Lab · Live workspace</title>
-<style>/*BASE*/</style><style>/*PANELS*/</style><style>/*PAPER*/</style></head><body>
+<style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style></head><body>
 <header class="brandbar"><div class="brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="m16 2 12 7v14l-12 7-12-7V9zM4 9l12 7 12-7M16 16v14M10 5.5l12 7"/></svg></div><h1>ProGen3D <strong>Fit Lab</strong></h1><span class="headerfile">Chair.p3d</span><span class="status" id="status"><i></i><span>Ready</span></span></header>
 <main id="workspace" aria-label="Floating panel workspace"></main>
 <footer class="workbar"><div class="toolnav" id="toolnav" aria-label="Show panels"></div><div class="runactions"><button class="iconbutton" id="step" title="Step one calculation batch" aria-label="Step one calculation batch"></button><button class="runbutton" id="play"><span id="play-icon"></span><span id="play-label">Run fit</span></button></div></footer>
@@ -15,4 +15,4 @@
 <template id="tpl-lighting"><div class="sheet"><div class="panelintro"><strong>ScreenKey</strong><span>Shared point light</span></div><canvas id="gainPreview" width="230" height="132" aria-label="Live calculated lighting gain"></canvas><pre id="lightData" class="source"></pre></div></template>
 <template id="tpl-native"><div class="sheet"><div class="panelintro"><strong>Native screen-array</strong><span id="nativeStatus">Connecting</span></div><p class="helper">Frame statistics received from the renderer's JSON output.</p><pre class="source" id="nativeData">Awaiting a frame…</pre></div></template>
 <noscript>This workspace needs JavaScript to calculate and display the fit.</noscript>
-<script>/*ENGINE*/</script><script>/*PANELJS*/</script><script>/*ELECTRO*/</script><script>/*APP*/</script></body></html>
+<script>/* @include engine.js */</script><script>/* @include panels.js */</script><script>/* @include electro.js */</script><script>/* @include app.js */</script></body></html>

@@ -9,6 +9,7 @@ android {
         applicationId 'au.com.progen3d.fitlab'
         minSdk 26
         targetSdk 35
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         versionCode 1
         versionName '0.1'
     }
@@ -17,3 +18,27 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'junit:junit:4.13.2'
+}
+
+// Checking the checked-in asset here also covers Android Studio builds on hosts without Python.
+def workspaceDir = rootProject.file('workspace')
+def packagedWorkspace = file('src/main/assets/workspace.html')
+def verifyWorkspaceAsset = tasks.register('verifyWorkspaceAsset') {
+    group = 'verification'
+    description = 'Check that the Android asset matches the editable Fit Lab workspace.'
+    inputs.files(fileTree(workspaceDir) { include 'index.tpl', '*.js', '*.css' }, packagedWorkspace)
+    doLast {
+        def template = new File(workspaceDir, 'index.tpl').getText('UTF-8')
+        def expanded = template.replaceAll(/\/\* @include ([a-zA-Z0-9_-]+\.(?:js|css)) \*\//) { marker, filename ->
+            new File(workspaceDir, filename).getText('UTF-8')
+        }
+        if (!java.util.Arrays.equals(expanded.getBytes('UTF-8'), packagedWorkspace.bytes)) {
+            throw new GradleException('Stale workspace.html. From android/ run python workspace/assemble.py --sync.')
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn(verifyWorkspaceAsset) }

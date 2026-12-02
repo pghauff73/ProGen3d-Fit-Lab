@@ -1,0 +1,7 @@
+.gradle/
+.idea/
+local.properties
+/build/
+/app/build/
+/ProGen3D_Fit_Lab_Animated.html
+__pycache__/
