@@ -6,3 +6,9 @@ This repository collects the `screen-array` CPU renderer and multi-image fitting
 - Implementation files, examples, and manifest: [`screen-array/`](screen-array/)
 
 The C++ target is built inside a compatible ProGen3D source checkout because it links ProGen3D grammar, lighting, image, and material infrastructure. This repository contains the screen-array-specific files, not a duplicate of the full application source tree.
+
+## Android app
+
+The [Android project](android/README.md) includes the paper-blue workspace, six-view chair fitting demonstration, and live calculation monitor. Open the `android/` directory in Android Studio for the build described in its README.
+
+The [Android APK implementation plan](docs/ProGen3D_Fit_Lab_Android_APK_Implementation_Plan.pdf) covers the first device build, photographic project import, the native screen-array port, and iterative grammar writing.

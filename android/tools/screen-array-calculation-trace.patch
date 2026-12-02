@@ -1,0 +1,359 @@
+diff --git a/screen-array/tools/ScreenTrace.hpp b/screen-array/tools/ScreenTrace.hpp
+new file mode 100644
+index 0000000..7703361
+--- /dev/null
++++ b/screen-array/tools/ScreenTrace.hpp
+@@ -0,0 +1,65 @@
++#pragma once
++
++#include <cmath>
++#include <cstddef>
++#include <cstdlib>
++#include <iomanip>
++#include <initializer_list>
++#include <locale>
++#include <ostream>
++#include <sstream>
++#include <stdexcept>
++#include <string>
++#include <utility>
++
++namespace screen_array_audit {
++class Trace {
++public:
++    Trace(const char* setting, int width, int height, bool scoreOnly, std::ostream& destination)
++        : out(destination)
++    {
++        if (!setting || !*setting) return;
++        if (!scoreOnly) throw std::runtime_error("Native calculation tracing requires --scores-only or --score-frame");
++        enabled = true;
++        const std::string mode(setting);
++        if (mode == "stages") return;
++        if (mode == "all") { all = true; return; }
++        std::istringstream input(mode);
++        char comma;
++        if (!(input >> sampleX >> comma >> sampleY) || comma != ',' ||
++            !(input >> std::ws).eof() || sampleX < 0 || sampleY < 0 ||
++            sampleX >= width || sampleY >= height)
++            throw std::runtime_error("PROGEN3D_SCREEN_TRACE requires stages, all, or a valid image pixel X,Y");
++    }
++
++    bool pixel(int x, int y) const { return all || (x == sampleX && y == sampleY); }
++    bool region(double x0, double y0, double x1, double y1) const {
++        return all || (sampleX >= std::floor(x0) && sampleY >= std::floor(y0) &&
++                       sampleX < std::ceil(x1) && sampleY < std::ceil(y1));
++    }
++    using Field = std::pair<const char*, double>;
++    void emit(const char* stage, std::initializer_list<Field> fields) const {
++        if (!enabled) return;
++        // Stage and key names are fixed string literals at each call site.
++        std::ostringstream row;
++        row.imbue(std::locale::classic());
++        row << std::setprecision(17) << "{\"type\":\"calculation\",\"index\":" << index
++            << ",\"stage\":\"" << stage << "\",\"values\":{";
++        bool first = true;
++        for (const auto& field : fields) {
++            if (!first) row << ',';
++            first = false;
++            row << '"' << field.first << "\":";
++            if (std::isfinite(field.second)) row << field.second;
++            else row << "null"; // E.g. depth before the first surface hit.
++        }
++        out << row.str() << "}}\n" << std::flush;
++        if (!out) throw std::runtime_error("Could not write native calculation trace");
++    }
++    bool enabled = false, all = false;
++    int index = -1;
++private:
++    std::ostream& out;
++    int sampleX = -1, sampleY = -1;
++};
++}
+diff --git a/screen-array/tools/sor_screen.cpp b/screen-array/tools/sor_screen.cpp
+index 217bc8c..4a61f27 100644
+--- a/screen-array/tools/sor_screen.cpp
++++ b/screen-array/tools/sor_screen.cpp
+@@ -1,3 +1,4 @@
++#include "ScreenTrace.hpp"
+ #include "Context.h"
+ #include "GrammarRuntime.h"
+ #include "grammar.h"
+@@ -26,6 +27,7 @@ void debugout(const std::string&) {}
+ void errorout(std::string message) { std::cerr << message << '\n'; }
+ 
+ namespace {
++using screen_array_audit::Trace;
+ struct PerspectiveCamera {
+     PerspectiveCamera(glm::dvec3 position, glm::dvec3 lookAt, float verticalFov)
+         : eye(position), fieldOfView(verticalFov)
+@@ -159,8 +161,8 @@ std::vector<Triangle> readTriangleMesh(const std::string& path)
+ 
+ class ScreenArray {
+ public:
+-    ScreenArray(int width, int height, const PerspectiveCamera& camera)
+-        : width_(width), height_(height), camera_(camera),
++    ScreenArray(int width, int height, const PerspectiveCamera& camera, const Trace& trace)
++        : trace_(trace), width_(width), height_(height), camera_(camera),
+           focalLength_(height / (2 * std::tan(glm::radians(static_cast<double>(camera.fieldOfView)) / 2))),
+           cells_(static_cast<std::size_t>(width) * height) {}
+ 
+@@ -203,6 +205,7 @@ private:
+ 
+     void sampleTriangle(glm::dvec3 a, glm::dvec3 b, glm::dvec3 c, const sor_matte::Material* matte)
+     {
++        if (trace_.enabled) ++inputTriangle_;
+         constexpr double nearDepth = 0.001;
+         const std::array<glm::dvec3, 3> triangle{a, b, c};
+         std::array<glm::dvec3, 4> polygon;
+@@ -215,6 +218,8 @@ private:
+             }
+             if (endDepth >= nearDepth) polygon[count++] = end;
+         }
++        if (trace_.all) trace_.emit("raster.clip", {{"triangle", double(inputTriangle_)},
++            {"nearDepth", nearDepth}, {"clippedVertices", double(count)}});
+         for (int i = 1; i + 1 < count; ++i) sampleClippedTriangle(polygon[0], polygon[i], polygon[i + 1], matte);
+     }
+ 
+@@ -229,6 +234,10 @@ private:
+         const auto low = glm::max(glm::min(pa, glm::min(pb, pc)), glm::dvec2(0));
+         const auto high = glm::min(glm::max(pa, glm::max(pb, pc)), glm::dvec2(width_, height_));
+         if (low.x >= high.x || low.y >= high.y) return;
++        if (trace_.enabled && trace_.region(low.x, low.y, high.x, high.y))
++            trace_.emit("camera.project", {{"triangle",double(inputTriangle_)},{"ax",pa.x},{"ay",pa.y},
++                {"bx",pb.x},{"by",pb.y},{"cx",pc.x},{"cy",pc.y},{"inverseA",inverseA},
++                {"inverseB",inverseB},{"inverseC",inverseC},{"signedArea",area}});
+         auto normal = glm::normalize(glm::cross(b - a, c - a));
+         if (glm::dot(normal, camera_.eye - a) < 0) normal = -normal;
+         for (int y = static_cast<int>(low.y); y < std::ceil(high.y); ++y) {
+@@ -237,17 +246,28 @@ private:
+                 const double v = cross(p - pa, pc - pa) / area;
+                 const double w = cross(pb - pa, p - pa) / area;
+                 const double u = 1 - v - w;
++                const bool monitor = trace_.enabled && trace_.pixel(x, y);
++                if (monitor) trace_.emit("raster.barycentric", {{"triangle",double(inputTriangle_)},
++                    {"x",double(x)},{"y",double(y)},{"u",u},{"v",v},{"w",w}});
+                 if (u < 0 || v < 0 || w < 0) continue;
+                 const double depth = 1 / (u * inverseA + v * inverseB + w * inverseC);
+                 auto& cell = cells_[y * width_ + x];
++                if (monitor) trace_.emit("raster.depth", {{"triangle",double(inputTriangle_)},
++                    {"x",double(x)},{"y",double(y)},{"candidateDepth",depth},{"previousDepth",cell.depth},
++                    {"selected",double(depth < cell.depth)}});
+                 if (depth < cell.depth) {
+                     const auto position = depth * (u * inverseA * a + v * inverseB * b + w * inverseC * c);
+                     cell = {static_cast<float>(depth), glm::vec3(position), glm::vec3(normal), matte};
++                    if (monitor) trace_.emit("raster.surface", {{"triangle",double(inputTriangle_)},
++                        {"x",double(x)},{"y",double(y)},{"wx",position.x},{"wy",position.y},{"wz",position.z},
++                        {"nx",normal.x},{"ny",normal.y},{"nz",normal.z},{"depth",cell.depth}});
+                 }
+             }
+         }
+     }
+ 
++    const Trace& trace_;
++    std::size_t inputTriangle_ = 0;
+     int width_, height_;
+     const PerspectiveCamera& camera_;
+     double focalLength_;
+@@ -386,12 +406,14 @@ struct TextureSamplingParameters {
+ };
+ 
+ glm::vec3 lightAt(const ScreenSample& cell, const LightingSceneDefinition& lighting, glm::vec3 eye,
+-                  const SurfaceResponseParameters& surface)
++                  const SurfaceResponseParameters& surface, const Trace* trace, int x, int y)
+ {
+     if (!std::isfinite(cell.depth)) return glm::vec3(0);
+     const float sigma = surface.sigmaDegrees(cell);
+     glm::vec3 gain(surface.ambientGain(cell));
++    int emitter = -1;
+     for (const auto& light : lighting.lights()) {
++        ++emitter;
+         if (!light.enabled() || !light.visible()) continue;
+         glm::vec3 toLight;
+         float attenuation = 1.0f;
+@@ -416,6 +438,10 @@ glm::vec3 lightAt(const ScreenSample& cell, const LightingSceneDefinition& light
+         // Existing scorer uses a relative intensity scale. Keep it consistent for
+         // point and directional candidates so model comparisons share one fit scale.
+         gain += emission.linearRgb() * (emission.intensity() * 0.001f * response * attenuation);
++        if (trace) trace->emit("light.emitter", {{"x",double(x)},{"y",double(y)},{"emitter",double(emitter)},
++            {"toLightX",toLight.x},{"toLightY",toLight.y},{"toLightZ",toLight.z},{"sigma",sigma},
++            {"response",response},{"attenuation",attenuation},{"intensity",emission.intensity()},
++            {"gainR",gain.r},{"gainG",gain.g},{"gainB",gain.b}});
+     }
+     return gain;
+ }
+@@ -815,6 +841,7 @@ int main(int argc, char** argv)
+ 
+         if (scoreFrame >= schedule.count()) throw std::runtime_error("Score frame is outside the evaluation schedule");
+         const bool scoreOnly = scoresOnlyRequested || scoreFrame >= 0;
++        Trace trace(std::getenv("PROGEN3D_SCREEN_TRACE"), width, height, scoreOnly, std::cout);
+         std::unique_ptr<unsigned char, decltype(&stbi_image_free)> scoreMask(nullptr, stbi_image_free);
+         std::unique_ptr<unsigned char, decltype(&stbi_image_free)> occlusionMask(nullptr, stbi_image_free);
+         std::vector<int> scoreMaskOffsets;
+@@ -878,6 +905,12 @@ int main(int argc, char** argv)
+             // material state. The schedule index selects FOV only; it must not
+             // also advance time-dependent grammar variables.
+             const double grammarTime = fovSweep ? 0.0 : schedule.time(index);
++            trace.index = index;
++            if (trace.enabled) trace.emit("grammar.evaluate", {{"t",grammarTime},{"width",double(width)},
++                {"height",double(height)},{"verticalFov",frameFieldOfView},{"eyeX",frameEye.x},
++                {"eyeY",frameEye.y},{"eyeZ",frameEye.z},{"lookX",frameLookAt.x},
++                {"lookY",frameLookAt.y},{"lookZ",frameLookAt.z}});
++
+             if (!setGrammarEvaluationTime(&grammar, grammarTime))
+                 throw std::runtime_error("Invalid grammar time");
+             setGrammarEvaluationDiagnosticsQuiet(&grammar, true);
+@@ -909,8 +942,10 @@ int main(int argc, char** argv)
+ 
+             std::unique_ptr<ScreenArray> frameScreen;
+             ScreenArray* screen = cachedScreen.get();
++            if (trace.enabled) trace.emit("grammar.geometry", {{"instances",double(grammar.context->primitive_instances.size())},
++                {"meshTriangles",double(triangles.size())},{"cacheReused",double(screen != nullptr)}});
+             if (!screen) {
+-                frameScreen = std::make_unique<ScreenArray>(width, height, frameCamera);
++                frameScreen = std::make_unique<ScreenArray>(width, height, frameCamera, trace);
+                 frameScreen->sample(*grammar.context);
+                 frameScreen->sampleMesh(triangles, meshMaterialState ? &*meshMaterialState : nullptr);
+                 if (staticGeometry) {
+@@ -921,35 +956,6 @@ int main(int argc, char** argv)
+                 }
+             }
+             const auto& lighting = grammar.context->lightingSceneDefinition();
+-            std::cout << "{\"index\":" << index << ",\"t\":" << grammarTime
+-                      << ",\"coordinates\":";
+-            schedule.writeCoordinates(std::cout, index);
+-            std::cout << ",\"cameraEye\":[" << frameEye.x << ',' << frameEye.y << ',' << frameEye.z
+-                      << "],\"cameraLookAt\":[" << frameLookAt.x << ',' << frameLookAt.y << ',' << frameLookAt.z
+-                      << "],\"cameraDistance\":" << cameraDistance
+-                      << ",\"cameraHelixTurn\":" << cameraHelixTurn
+-                      << ",\"cameraHelixThetaDegrees\":" << cameraHelixTheta;
+-            std::cout << ',';
+-            writeCameraModelAudit(std::cout, frameCamera, width, height);
+-            std::cout << ',';
+-            writeLightModelAudit(std::cout, lighting);
+-            std::cout << ',';
+-            writePointLightAudit(std::cout, lighting);
+-            std::cout << ",\"surfaceSigma\":";
+-            writeOptionalFloat(std::cout, surface.sigmaOverride());
+-            std::cout << ",\"surfaceAmbient\":";
+-            writeOptionalFloat(std::cout, surface.ambientOverride());
+-            std::cout << ",\"texturePeriod\":" << textureParameters.period
+-                      << ",\"textureStrength\":" << textureParameters.strength
+-                      << ",\"baseColor\":[";
+-            const auto baseColorAudit = fixedBaseColor.value_or(glm::vec3(-1));
+-            std::cout << baseColorAudit.r << ',' << baseColorAudit.g << ',' << baseColorAudit.b << ']'
+-                      << ",\"walker\":{\"xx\":" << walker[0].x
+-                      << ",\"xy\":" << walker[1].x
+-                      << ",\"yx\":" << walker[0].y
+-                      << ",\"yy\":" << walker[1].y
+-                      << ",\"u\":" << walker[2].x
+-                      << ",\"v\":" << walker[2].y << '}';
+             double visualDistance = 0;
+             std::size_t visualDistancePixels = 0;
+             std::size_t targetMaskPixels = 0;
+@@ -967,21 +973,33 @@ int main(int argc, char** argv)
+                 const int sx = std::min(width - 1, static_cast<int>(wrapped.x * width));
+                 const int sy = std::min(height - 1, static_cast<int>(wrapped.y * height));
+                 const auto* pixel = image.get() + (sy * width + sx) * 3;
+-                const auto gain = lightAt(cell, lighting, glm::vec3(frameCamera.eye), surface);
++                const Trace* sampleTrace = trace.enabled && trace.pixel(x,y) ? &trace : nullptr;
++                const auto gain = lightAt(cell, lighting, glm::vec3(frameCamera.eye), surface, sampleTrace, x, y);
+                 glm::vec3 baseColor = fixedBaseColor.value_or(
+                     glm::vec3(linear(pixel[0]), linear(pixel[1]), linear(pixel[2])));
+                 if (worldTexture && textureParameters.strength > 0 && std::isfinite(cell.depth))
+                     baseColor = worldTexture->apply(baseColor, cell.position, cell.normal,
+                                                     textureParameters.period, textureParameters.strength);
+-                return std::pair<glm::vec3, glm::vec3>(gain * baseColor, gain);
++                const glm::vec3 shaded = gain * baseColor;
++                if (sampleTrace) trace.emit("shade.sample", {{"x",double(x)},{"y",double(y)},
++                    {"sourceX",double(sx)},{"sourceY",double(sy)},{"baseR",baseColor.r},{"baseG",baseColor.g},
++                    {"baseB",baseColor.b},{"gainR",gain.r},{"gainG",gain.g},{"gainB",gain.b},
++                    {"r",shaded.r},{"g",shaded.g},{"b",shaded.b}});
++                return std::pair<glm::vec3, glm::vec3>(shaded, gain);
+             };
+ 
+             const auto accumulateScore = [&](int offset, glm::vec3 color) {
+                 const auto* target = image.get() + offset * 3;
+                 const glm::vec3 reference(linear(target[0]), linear(target[1]), linear(target[2]));
+                 const glm::dvec3 difference = glm::dvec3(color) - glm::dvec3(reference);
+-                visualDistance += std::sqrt(glm::dot(difference, difference));
++                const double residual = std::sqrt(glm::dot(difference, difference));
++                visualDistance += residual;
+                 ++visualDistancePixels;
++                if (trace.enabled && trace.pixel(offset % width, offset / width))
++                    trace.emit("score.sample", {{"x",double(offset%width)},{"y",double(offset/width)},
++                        {"refR",reference.r},{"refG",reference.g},{"refB",reference.b},
++                        {"deltaR",difference.r},{"deltaG",difference.g},{"deltaB",difference.b},
++                        {"residual",residual},{"runningRGBSum",visualDistance},{"samples",double(visualDistancePixels)}});
+             };
+ 
+             const auto isOccluded = [&](int offset) {
+@@ -990,13 +1008,21 @@ int main(int argc, char** argv)
+ 
+             for (std::size_t offset = 0; offset < pixelCount; ++offset) {
+                 const int integerOffset = static_cast<int>(offset);
+-                if (isOccluded(integerOffset)) continue;
++                if (isOccluded(integerOffset)) {
++                    if (trace.enabled && trace.pixel(integerOffset%width, integerOffset/width))
++                        trace.emit("score.occluded", {{"x",double(integerOffset%width)},{"y",double(integerOffset/width)}});
++                    continue;
++                }
+                 const bool targetSelected = scoreMask && scoreMask.get()[offset] >= 128;
+                 const auto& cell = screen->at(integerOffset % width, integerOffset / width);
+                 const bool geometrySelected = std::isfinite(cell.depth);
+                 targetMaskPixels += targetSelected ? 1 : 0;
+                 geometryPixels += geometrySelected ? 1 : 0;
+                 silhouetteIntersectionPixels += targetSelected && geometrySelected ? 1 : 0;
++                if (trace.enabled && trace.pixel(integerOffset%width, integerOffset/width))
++                    trace.emit("score.mask", {{"x",double(integerOffset%width)},{"y",double(integerOffset/width)},
++                        {"geometry",double(geometrySelected)},{"target",double(targetSelected)},
++                        {"maskProvided",double(bool(scoreMask))},{"intersection",double(silhouetteIntersectionPixels)}});
+             }
+ 
+             if (scoreOnly) {
+@@ -1036,6 +1062,35 @@ int main(int argc, char** argv)
+                 // configured maximum appearance loss while IoU remains zero.
+             }
+ 
++            std::cout << "{\"index\":" << index << ",\"t\":" << grammarTime
++                      << ",\"coordinates\":";
++            schedule.writeCoordinates(std::cout, index);
++            std::cout << ",\"cameraEye\":[" << frameEye.x << ',' << frameEye.y << ',' << frameEye.z
++                      << "],\"cameraLookAt\":[" << frameLookAt.x << ',' << frameLookAt.y << ',' << frameLookAt.z
++                      << "],\"cameraDistance\":" << cameraDistance
++                      << ",\"cameraHelixTurn\":" << cameraHelixTurn
++                      << ",\"cameraHelixThetaDegrees\":" << cameraHelixTheta;
++            std::cout << ',';
++            writeCameraModelAudit(std::cout, frameCamera, width, height);
++            std::cout << ',';
++            writeLightModelAudit(std::cout, lighting);
++            std::cout << ',';
++            writePointLightAudit(std::cout, lighting);
++            std::cout << ",\"surfaceSigma\":";
++            writeOptionalFloat(std::cout, surface.sigmaOverride());
++            std::cout << ",\"surfaceAmbient\":";
++            writeOptionalFloat(std::cout, surface.ambientOverride());
++            std::cout << ",\"texturePeriod\":" << textureParameters.period
++                      << ",\"textureStrength\":" << textureParameters.strength
++                      << ",\"baseColor\":[";
++            const auto baseColorAudit = fixedBaseColor.value_or(glm::vec3(-1));
++            std::cout << baseColorAudit.r << ',' << baseColorAudit.g << ',' << baseColorAudit.b << ']'
++                      << ",\"walker\":{\"xx\":" << walker[0].x
++                      << ",\"xy\":" << walker[1].x
++                      << ",\"yx\":" << walker[0].y
++                      << ",\"yy\":" << walker[1].y
++                      << ",\"u\":" << walker[2].x
++                      << ",\"v\":" << walker[2].y << '}';
+             if (!scoreOnly) {
+                 mask.reserve(pixelCount);
+                 lightArray.reserve(pixelCount);
+@@ -1088,6 +1143,10 @@ int main(int argc, char** argv)
+             if (scoreMask) std::cout << silhouetteIou;
+             else std::cout << "null";
+             std::cout << "}\n";
++            if (trace.enabled) trace.emit("frame.complete", {{"visualDistance",visualDistance},
++                {"samples",double(visualDistancePixels)},{"geometryPixels",double(geometryPixels)},
++                {"targetPixels",double(targetMaskPixels)},{"overlapPixels",double(silhouetteIntersectionPixels)},
++                {"silhouetteIoU",scoreMask ? silhouetteIou : std::numeric_limits<double>::quiet_NaN()}});
+             if (!std::cout) throw std::runtime_error("Could not write screen array");
+         }
+         if (scoreOnly) return 0;
