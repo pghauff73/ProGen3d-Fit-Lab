@@ -74,16 +74,17 @@ public final class FitLabActivity extends Activity {
     }
 
     private void showContent(View content) {
+        setContentView(content);
         if (Build.VERSION.SDK_INT >= 35) {
-            content.setOnApplyWindowInsetsListener((view, insets) -> {
+            ViewGroup parent = findViewById(android.R.id.content);
+            parent.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                return insets;
+                return insets.inset(bars.left, bars.top, bars.right, bars.bottom);
             });
+            parent.requestApplyInsets();
         }
-        setContentView(content);
-        content.requestApplyInsets();
     }
 
     private void openWorkspace() {
