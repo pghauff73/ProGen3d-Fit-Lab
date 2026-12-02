@@ -78,6 +78,44 @@ public final class FitLabDeviceTest {
     }
 
     @Test
+    public void bundledLegFitOpensFromProjectsAndReportsBothViews() throws Exception {
+        awaitCondition("document.readyState==='complete' && typeof window.FitLabLegStudyEvent==='function'",
+                "The Java chair-leg study was not connected");
+        evaluate("document.getElementById('legStudyHome').click()");
+        awaitCondition("document.getElementById('legStudyDialog').open",
+                "The bundled leg study did not open");
+        awaitCondition("document.getElementById('legStudyReport').querySelectorAll('table').length===3",
+                "Per-view and per-leg scores never reached the workspace");
+        assertEquals(Boolean.TRUE,evaluate("document.getElementById('legStudyReport').textContent.includes('225 candidates eligible')"));
+        assertEquals(Boolean.TRUE,evaluate("document.getElementById('legStudyStatus').textContent.startsWith('Selected candidate t = ')"));
+        assertEquals(Boolean.TRUE,evaluate("document.getElementById('legStudyReport').querySelectorAll('img').length===2"));
+        IntentFilter saveFilter = new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+        saveFilter.addCategory(Intent.CATEGORY_OPENABLE);
+        saveFilter.addDataType("application/octet-stream");
+        File dest = File.createTempFile("fitlab-legs-", ".p3d", activity.getCacheDir());
+        Instrumentation.ActivityResult response = new Instrumentation.ActivityResult(
+                Activity.RESULT_OK, new Intent().setData(Uri.fromFile(dest)));
+        Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(saveFilter,response,true);
+        try {
+            assertEquals(Boolean.TRUE,evaluate("Boolean(document.getElementById('legStudyExport'))"));
+            evaluate("document.getElementById('legStudyExport').click()");
+            long end = SystemClock.elapsedRealtime()+15_000;
+            String grammar = "";
+            while (SystemClock.elapsedRealtime()<end) {
+                grammar = new String(Files.readAllBytes(dest.toPath()),StandardCharsets.UTF_8);
+                if (grammar.contains("id(LegRR)") && grammar.contains("cap(all)")) break;
+                SystemClock.sleep(50);
+            }
+            assertTrue(grammar,grammar.contains("id(Chair)") && grammar.contains("id(LegFL)")
+                    && grammar.contains("id(LegFR)") && grammar.contains("id(LegRL)") && grammar.contains("id(LegRR)"));
+        } finally {
+            instrumentation.removeMonitor(monitor);
+            Files.deleteIfExists(dest.toPath());
+        }
+        assertEquals(Boolean.TRUE,evaluate("window.FitLabCloseLegStudy() && !document.getElementById('legStudyDialog').open"));
+    }
+
+    @Test
     @SdkSuppress(minSdkVersion = 35)
     @android.annotation.TargetApi(35)
     public void workspaceBoundsExcludeSystemBarsAndCutouts() throws Exception {

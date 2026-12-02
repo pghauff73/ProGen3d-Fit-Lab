@@ -1,0 +1,226 @@
+{
+  "assumptions": "In-sample correspondence replay using historical model foot centres and its fitted cameras at assumed vertical FOV 27°, all expressed in the original full photographs. Side-view unobserved projections use unknown visibility. All manual IDs dropped before ranking, then used only to score this replay. Historical poses were fitted using labelled legs. Success measures consistency, not independent detection, 3D accuracy or camera calibration.",
+  "error_gate_px": 30.0,
+  "shuffle_seed": 20261203,
+  "views": [
+    {
+      "view": "Front",
+      "status": "unique_geometric_shortlist_leader",
+      "count": 4,
+      "source_ids_after_shuffle": [
+        "RR",
+        "RL",
+        "FL",
+        "FR"
+      ],
+      "projections_xy": {
+        "FL": [
+          147.1678383080548,
+          1087.2948431326072
+        ],
+        "FR": [
+          846.3504696308473,
+          1088.381337408576
+        ],
+        "RL": [
+          253.5103336547853,
+          893.6838624697659
+        ],
+        "RR": [
+          746.0765128777784,
+          894.2230861615799
+        ]
+      },
+      "unlabelled_xy": [
+        [
+          748,
+          891
+        ],
+        [
+          253,
+          894
+        ],
+        [
+          146,
+          1088
+        ],
+        [
+          847,
+          1080
+        ]
+      ],
+      "near_best_count": 1,
+      "winner": {
+        "score": 1.0966425216330968,
+        "pairs": [
+          {
+            "semantic_id": "FL",
+            "observation_index": 2,
+            "residual_px": 1.3642186486745962
+          },
+          {
+            "semantic_id": "FR",
+            "observation_index": 3,
+            "residual_px": 8.40646813214959
+          },
+          {
+            "semantic_id": "RL",
+            "observation_index": 1,
+            "residual_px": 0.6003193960126848
+          },
+          {
+            "semantic_id": "RR",
+            "observation_index": 0,
+            "residual_px": 3.7534100647704265
+          }
+        ],
+        "missing_ids": [],
+        "spurious_indices": [],
+        "near_best": true
+      },
+      "matched_correctly": 4
+    },
+    {
+      "view": "35° from front",
+      "status": "unique_geometric_shortlist_leader",
+      "count": 4,
+      "source_ids_after_shuffle": [
+        "RL",
+        "FR",
+        "FL",
+        "RR"
+      ],
+      "projections_xy": {
+        "FL": [
+          447.6499866021836,
+          1083.1018442346342
+        ],
+        "FR": [
+          1014.64292637536,
+          1005.6621889674545
+        ],
+        "RL": [
+          200.2107679302727,
+          879.9991355165482
+        ],
+        "RR": [
+          644.8470807063978,
+          837.6069964628388
+        ]
+      },
+      "unlabelled_xy": [
+        [
+          201,
+          898
+        ],
+        [
+          1013,
+          990
+        ],
+        [
+          448,
+          1086
+        ],
+        [
+          645,
+          840
+        ]
+      ],
+      "near_best_count": 1,
+      "winner": {
+        "score": 1.6521433846630955,
+        "pairs": [
+          {
+            "semantic_id": "FL",
+            "observation_index": 2,
+            "residual_px": 2.919215000470845
+          },
+          {
+            "semantic_id": "FR",
+            "observation_index": 1,
+            "residual_px": 15.748122755652764
+          },
+          {
+            "semantic_id": "RL",
+            "observation_index": 0,
+            "residual_px": 18.018157769635653
+          },
+          {
+            "semantic_id": "RR",
+            "observation_index": 3,
+            "residual_px": 2.3978845341721455
+          }
+        ],
+        "missing_ids": [],
+        "spurious_indices": [],
+        "near_best": true
+      },
+      "matched_correctly": 4
+    },
+    {
+      "view": "Back",
+      "status": "no_archived_camera_pose",
+      "count": 0
+    },
+    {
+      "view": "Left side",
+      "status": "unique_geometric_shortlist_leader",
+      "count": 2,
+      "source_ids_after_shuffle": [
+        "RL",
+        "FL"
+      ],
+      "projections_xy": {
+        "FL": [
+          1077.6752040524734,
+          1260.4948488573496
+        ],
+        "FR": [
+          1022.8634894697427,
+          1061.8150561153025
+        ],
+        "RL": [
+          347.8917208668859,
+          1249.4058059252552
+        ],
+        "RR": [
+          403.8030673804524,
+          1053.835765549485
+        ]
+      },
+      "unlabelled_xy": [
+        [
+          350,
+          1250
+        ],
+        [
+          1076,
+          1261
+        ]
+      ],
+      "near_best_count": 1,
+      "winner": {
+        "score": 1.358732659773256,
+        "pairs": [
+          {
+            "semantic_id": "FL",
+            "observation_index": 1,
+            "residual_px": 1.7497103458413956
+          },
+          {
+            "semantic_id": "RL",
+            "observation_index": 0,
+            "residual_px": 2.1904126327215336
+          }
+        ],
+        "missing_ids": [
+          "FR",
+          "RR"
+        ],
+        "spurious_indices": [],
+        "near_best": true
+      },
+      "matched_correctly": 2
+    }
+  ]
+}

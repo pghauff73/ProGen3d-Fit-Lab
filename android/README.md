@@ -52,6 +52,19 @@ The crypto script verifies the upstream OpenSSL archive before building the arm6
 
 The app supports Android 8.0 (API 26) and later with an up-to-date Android System WebView. Its manifest requests no permissions. The bundled fitting workspace runs offline.
 
+## Match the bundled chair legs
+
+Tap **Match bundled chair legs** on the Projects screen or the Review tab. The Java study compares 225 shared leg configurations against the bundled front and oblique photographs at their original resolution. It runs offline in both Android build variants. Close the dialog to return to the same project, or choose **Cancel fit** to stop the calculation.
+
+The result gives the selected candidate, eligible count and sum of linear-RGB distances across same-leg pixels. The table reports coverage, intersection over union, missing and extra pixels for each view and each leg. The coloured leg regions show the evidence for the selected candidate. For a unique eligible winner, tap **Save fitted grammar (.p3d)** and choose a destination in the Android document picker. The saved grammar contains the shared seat and four labelled tapered legs for the selected parameters. The standalone browser workspace exposes this action only when its Android Java bridge is present.
+
+To reproduce the Java fit on a desktop, run these commands from the repository root with a JDK and Python with Pillow installed. The photo regression decodes the same bundled images, checks every candidate against the Python reference and reports the selected leg pixels and silhouette overlap in both views.
+
+```sh
+android/tests/java/test-leg-score.sh
+android/tests/java/run-chair-leg-photo.sh
+```
+
 ## Device regression test
 
 Connect an Android device or start an emulator, then run `./gradlew :app:connectedDebugAndroidTest`. The test opens the installed activity and waits for the six-view chair fit. It checks 144 view evaluations, a leg position of −0.28, a taper of 0.60 and silhouette IoU of 1.0. It changes the leg position to −0.27, checks the six recalculated views and compares the exported grammar with the text shown in the editor. A second test pauses the fit, steps by one view, inspects a pixel, docks the inspector at 55% opacity and enters a new parameter with the floating keyboard. On Android 10 and later, a third test terminates the renderer, checks that the activity offers a retry and opens a fresh workspace. On Android 15 and later, the suite also checks that the workspace stays inside the visible system bars. The native build runs the bundled multi-image fit through the WebView bridge and checks the 34° result and all three per-view scores. The export test supplies a destination to the Android Save document request. Use the system picker on a phone to check the provider, cancel and retry gestures separately.

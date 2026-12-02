@@ -14,6 +14,20 @@ This folder contains the screen-array-specific implementation and examples. It i
 
 The [20,000-word screen-array algorithm guide](docs/SCREEN_ARRAY_ALGORITHM_0.4.md) traces the implemented renderer, native multi-image search, warnings, patch texture scoring, and Fit Lab 0.4 Android integration.
 
+## Leg fitting
+
+The [four-leg matcher](leg-matcher/README.md) includes a runnable photo fit, synthetic recovery test, native grammar exports, and a file-based scorer for rendered candidate states. Each grammar state is shared across the fit cameras. A held-out camera is evaluated only after selection.
+
+To reproduce the two-view photo fit from this directory:
+
+```sh
+cd leg-matcher
+python -m pip install -r requirements.txt
+python photofit.py
+```
+
+For native renders, the `--export-leg-frame` option writes aligned linear RGB and frontmost semantic leg IDs. See [native frame export and scoring](leg-matcher/native/README.md) for the mapping, command and file formats.
+
 ## Build in ProGen3D
 
 Copy these paths into the matching paths of a ProGen3D checkout, then build from the project root:

@@ -1,0 +1,31 @@
+{
+  "source": "Original chair photo fit, original resolution",
+  "selected_grid_index": 102,
+  "parameters": {
+    "splay_x": 0.16,
+    "splay_z": 0.11,
+    "foot_radius": 0.0325,
+    "mount_radius": 0.035
+  },
+  "base_color": [
+    0.5587629079818726,
+    0.3746263086795807,
+    0.19049011170864105
+  ],
+  "seat_linear_albedo": [
+    0.55,
+    0.52,
+    0.45
+  ],
+  "reference_lighting": {
+    "ambient": 0.8,
+    "scale": 0.9,
+    "light_dir": [
+      -0.45,
+      0.75,
+      0.55
+    ],
+    "estimate": "One fixed common albedo, pooled per-channel median of linear RGB on all eligible labelled front+oblique wood pixels divided by scale and clipped to [0,1]. Both photos are fit data."
+  },
+  "scope": "base_color is the native multi-image manifest field for a fixed linear RGB triple. It is global. The IDs distinguish leg material from seat in the per-leg reference. Native light/shading parity was not measured."
+}

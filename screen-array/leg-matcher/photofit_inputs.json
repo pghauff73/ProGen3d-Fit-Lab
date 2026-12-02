@@ -1,0 +1,177 @@
+{
+  "notes": "Original photos with a plain light background. Fixed colour-assisted visibility masks assembled by inspecting source pixels and below-seat leg boundaries before any candidate fit. The masks are weak photographic labels, single observer, not an independently traced silhouette. Source coordinates count x right, y down from the top-left pixel. Footprints are in units of the prior front-foot spacing.",
+  "views": {
+    "front": {
+      "file": "Screenshot_20261129_082631_Chrome~2.webp",
+      "source_size_xy": [
+        988,
+        1133
+      ],
+      "orbit_az_el_distance_target_xyz": [
+        0.005597923770824979,
+        0.05704360209647562,
+        4.008924315645254,
+        -0.007313965928377878,
+        0.7082675500741307,
+        0.03345445846208916
+      ],
+      "vfov_deg": 27,
+      "tip_xy_ordered_FL_FR_RL_RR": [
+        [
+          146,
+          1088
+        ],
+        [
+          847,
+          1080
+        ],
+        [
+          253,
+          894
+        ],
+        [
+          748,
+          891
+        ]
+      ]
+    },
+    "oblique": {
+      "file": "Screenshot_20261129_082610_Chrome.webp",
+      "source_size_xy": [
+        1144,
+        1129
+      ],
+      "orbit_az_el_distance_target_xyz": [
+        -0.4143066773102507,
+        0.09843286721844914,
+        4.2792476430889925,
+        0.017856344898244014,
+        0.6863586993497659,
+        -0.010958852965199951
+      ],
+      "vfov_deg": 27,
+      "tip_xy_ordered_FL_FR_RL_RR": [
+        [
+          448,
+          1086
+        ],
+        [
+          1013,
+          990
+        ],
+        [
+          201,
+          898
+        ],
+        [
+          645,
+          840
+        ]
+      ]
+    }
+  },
+  "classes": {
+    "1": "FL",
+    "2": "FR",
+    "3": "RL",
+    "4": "RR"
+  },
+  "mask": {
+    "first_y": 770,
+    "wood_rule": "min original 8-bit sRGB channel < 225. All other pixels in valid band are known background. The cutoff was chosen by examining the original white/wood transitions. It is fixed across views.",
+    "srgb_min_below": 225,
+    "front_half_split_x": 500,
+    "front_last_overlap_y": 901,
+    "front_ignore_divider_halfwidth_px": 4,
+    "front_left_interface_xy": [
+      [
+        273,
+        770
+      ],
+      [
+        231,
+        901
+      ]
+    ],
+    "front_right_interface_xy": [
+      [
+        724,
+        770
+      ],
+      [
+        766,
+        901
+      ]
+    ],
+    "oblique_x_breaks": [
+      330,
+      565,
+      790
+    ],
+    "oblique_order": [
+      3,
+      1,
+      4,
+      2
+    ]
+  },
+  "base": {
+    "foot_halfwidth": 0.5,
+    "foot_halfdepth": 0.709,
+    "mount_y": 0.55,
+    "seat_lo": [
+      -0.53,
+      0.55,
+      -0.7
+    ],
+    "seat_hi": [
+      0.53,
+      0.62,
+      0.7
+    ]
+  },
+  "grid": {
+    "splay_x": [
+      0.08,
+      0.12,
+      0.16,
+      0.2,
+      0.24
+    ],
+    "splay_z": [
+      0.04,
+      0.11,
+      0.18,
+      0.25,
+      0.32
+    ],
+    "foot_radius": [
+      0.025,
+      0.0325,
+      0.04
+    ],
+    "mount_radius": [
+      0.035,
+      0.045,
+      0.055
+    ]
+  },
+  "gate": {
+    "view_coverage": 0.75,
+    "view_iou": 0.65,
+    "per_visible_id_coverage": 0.4,
+    "per_visible_id_iou": 0.35,
+    "max_absent_spill": 0
+  },
+  "selection": "All 225 bounded states are rendered, including modest reverse taper. Select minimum original-image, same-owner linear RGB distance sum among states that pass the fixed per-view and per-visible-leg gates. The penalized distance is a separate diagnostic.",
+  "material": {
+    "ambient": 0.8,
+    "scale": 0.9,
+    "light_dir": [
+      -0.45,
+      0.75,
+      0.55
+    ],
+    "estimate": "One fixed common albedo, pooled per-channel median of linear RGB on all eligible labelled front+oblique wood pixels divided by scale and clipped to [0,1]. Both photos are fit data."
+  }
+}

@@ -8,6 +8,14 @@ This repository collects the `screen-array` CPU renderer and multi-image fitting
 
 The C++ target is built inside a compatible ProGen3D source checkout because it links ProGen3D grammar, lighting, image, and material infrastructure. This repository contains the screen-array-specific files, not a duplicate of the full application source tree.
 
+## Match chair legs across views
+
+In the Android app, choose **Match bundled chair legs** from Projects or Review. The Java matcher renders and scores 225 variations against the front and oblique photographs. Inspect the coloured overlays and the score for each view, then choose **Save fitted grammar (.p3d)** to export the unique winner. See the [Android instructions](android/README.md#match-the-bundled-chair-legs).
+
+The [leg matcher](screen-array/leg-matcher/README.md) fits one four-leg grammar to multiple camera views. It scores linear-RGB distance only where the photograph and the depth-tested render identify the same physical leg. It rejects candidates that fail the declared coverage and silhouette gates, then selects the smallest remaining RGB sum.
+
+The [algorithm and photographic results](screen-array/leg-matcher/ProGen3D_Leg_Matching.md) include the original front and oblique chair fit, a separate synthetic check from a new camera, and the [fitted ProGen3D grammar](screen-array/leg-matcher/native/Photo_Fitted_Chair_Legs.p3d).
+
 ## Android app
 
 The [Android project](android/README.md) includes the paper-blue workspace, six-view chair fitting demonstration, and live calculation monitor. Open the `android/` directory in Android Studio for the build described in its README.

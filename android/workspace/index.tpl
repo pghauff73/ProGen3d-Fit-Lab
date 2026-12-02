@@ -47,6 +47,14 @@
   <div class="project-brand"><strong>ProGen3D Fit Lab</strong><span id="projectTitle">Projects</span></div>
   <button id="projectStudies" class="project-plain">Studies</button>
  </header>
+ <dialog id="legStudyDialog" aria-labelledby="legStudyTitle">
+  <header class="project-section-head"><h2 id="legStudyTitle">Bundled chair leg match</h2><button id="legStudyClose" autofocus>Close</button></header>
+  <p>Fit four tapered legs to the front and oblique chair photos. Each candidate is rendered and scored on this device.</p>
+  <p id="legStudyStatus" role="status"></p>
+  <div id="legStudyProgressLine" hidden><progress id="legStudyProgress" aria-label="Candidates evaluated"></progress> <span id="legStudyCount"></span></div>
+  <div id="legStudyReport"></div>
+  <div class="project-actions"><button id="legStudyRun" class="project-primary">Run again</button><button id="legStudyCancel" hidden>Cancel fit</button></div>
+ </dialog>
  <main id="projectContent" class="project-content">
   <section id="projectListScreen" class="project-page">
    <div class="project-intro">
@@ -57,6 +65,7 @@
    <div class="project-actions">
     <button id="projectNew" class="project-primary">New chair project</button>
     <button id="projectSample">Open sample</button>
+    <button id="legStudyHome" hidden>Match bundled chair legs</button>
    </div>
   </section>
   <section id="projectEditorScreen" class="project-editor" hidden>
@@ -123,7 +132,7 @@
       <label class="project-check"><input type="checkbox" id="projectRefine"> Refine Fit cameras near their supplied settings</label>
      </details>
      <details><summary>Chair dimensions</summary><div id="projectChairFields" class="project-fields"></div></details>
-     <button id="projectFit" class="project-primary">Fit chair</button>
+     <div class="project-actions"><button id="projectFit" class="project-primary">Fit chair</button><button id="legStudyReview" hidden>Match bundled chair legs</button></div>
     </section>
     <section id="projectResultTools" class="project-panel" hidden>
      <div class="project-section-head">
@@ -241,4 +250,5 @@ self.onmessage = ({data}) => {
 <script>/* @include pixel-neighbors.js */</script>
 <script>/* @include viewer-bundle.js */</script>
 <script>/* @include project-ui.js */</script>
+<script>/* @include leg-study.js */</script>
 </body></html>

@@ -9,9 +9,19 @@ def nativeCrypto = providers.environmentVariable('FITLAB_OPENSSL_DIR')
     .getOrElse(new File(rootDir, '.native-deps/openssl-3.5.5').absolutePath)
 def nativeEnabled = !providers.gradleProperty('fitLabReferenceOnly').isPresent()
 
+// Package the two originals used by the Java chair-leg study from their shared source.
+def copyChairLegPhotos = tasks.register('copyChairLegPhotos', Sync) {
+    from(rootProject.file('../screen-array/leg-matcher/inputs')) {
+        include 'Screenshot_20261129_082631_Chrome~2.webp', 'Screenshot_20261129_082610_Chrome.webp'
+        into 'chair-leg-study'
+    }
+    into layout.buildDirectory.dir('generated/chairLegPhotoAssets')
+}
+
 android {
     namespace 'au.com.progen3d.fitlab'
     compileSdk 35
+    sourceSets.main.assets.srcDir(copyChairLegPhotos.map { it.destinationDir })
     buildFeatures { buildConfig true }
     if (nativeEnabled) {
         ndkVersion '28.2.13676358'
@@ -70,4 +80,4 @@ def verifyWorkspaceAsset = tasks.register('verifyWorkspaceAsset') {
         }
     }
 }
-tasks.named('preBuild').configure { dependsOn(verifyWorkspaceAsset) }
+tasks.named('preBuild').configure { dependsOn(verifyWorkspaceAsset, copyChairLegPhotos) }

@@ -93,3 +93,15 @@
 @media(min-width:740px){.project-viewport-grid:has(.project-side-photo:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr))}}
 #projectReturn{position:fixed;right:12px;top:51px;z-index:4000;padding:9px 12px;background:#edf7ff;border:1px solid #7ca8c0;border-radius:8px;color:#123a59}
 .project-camera-map{width:min(100%,360px);display:block;background:#eef5fb;border-radius:8px}
+
+#legStudyDialog{width:min(610px,calc(100% - 32px));max-height:85vh;overflow:auto;margin:auto;padding:20px;color:#203347;background:#f8fbfe;border:1px solid #9ebaca;border-radius:14px}
+#legStudyDialog::backdrop{background:rgba(17,31,44,.52)}
+#legStudyDialog>*+*{margin-top:12px}
+#legStudyDialog progress{width:min(64%,340px);accent-color:#066482}
+#legStudyDialog table{border-collapse:collapse;width:100%;font-size:.9rem;margin:8px 0}
+#legStudyDialog th,#legStudyDialog td{text-align:right;border-bottom:1px solid #cfdae2;padding:5px 4px}
+#legStudyDialog th:first-child,#legStudyDialog td:first-child{text-align:left}
+#legStudyDialog .leg-study-table{overflow-x:auto}
+.leg-study-previews{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:8px;margin:12px 0}
+.leg-study-previews img{display:block;width:100%;background:white;border-radius:6px}
+#legStudyDialog caption{text-align:left;font-weight:bold}

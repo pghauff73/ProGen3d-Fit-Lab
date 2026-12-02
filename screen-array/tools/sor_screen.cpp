@@ -1,4 +1,6 @@
 #include "ScreenArrayBatch.h"
+#include "LegFrameExport.h"
+#include "spatial/model/SpatialBuildingModel.h"
 #include "Context.h"
 #include "GrammarRuntime.h"
 #include "grammar.h"
@@ -187,18 +189,38 @@ std::vector<Triangle> readTriangleMesh(const std::string& path)
     return readTriangleMesh(input);
 }
 
+std::uint8_t legOwnerId(const std::string& id)
+{
+    if (id == "LegFL") return 1;
+    if (id == "LegFR") return 2;
+    if (id == "LegRL") return 3;
+    if (id == "LegRR") return 4;
+    return 0;
+}
+
 class ScreenArray {
 public:
-    ScreenArray(int width, int height, const PerspectiveCamera& camera)
+    ScreenArray(int width, int height, const PerspectiveCamera& camera, bool collectOwners = false)
         : width_(width), height_(height), camera_(camera),
           focalLength_(height / (2 * std::tan(glm::radians(static_cast<double>(camera.fieldOfView)) / 2))),
-          cells_(static_cast<std::size_t>(width) * height) {}
+          cells_(static_cast<std::size_t>(width) * height), owners_(collectOwners ? cells_.size() : 0) {}
 
     void sample(const SceneGenerationContext& scene)
     {
         const auto cube = build_base_vertex_data();
-        for (const auto& instance : scene.primitive_instances) {
+        std::vector<std::uint8_t> instanceOwners;
+        if (!owners_.empty()) {
+            instanceOwners.resize(scene.primitive_instances.size(),0);
+            if (const auto& model = scene.spatialBuildingModel()) {
+                for (const auto& binding : model->geometryBindings())
+                    instanceOwners.at(binding.primitiveInstanceIndex()) = legOwnerId(binding.objectId().value());
+            }
+        }
+        for (std::size_t index=0; index<scene.primitive_instances.size(); ++index) {
+            const auto& instance = scene.primitive_instances[index];
             if (instance.removed) continue;
+            const auto owner = instanceOwners.empty() ? std::uint8_t{0} : instanceOwners[index];
+            if (!owners_.empty()) ++bindingCounts_[owner];
             const auto* matte = sor_matte::lookup(instance.material_name);
             std::vector<float> vertices;
             scene.buildInstanceBuffer(instance, cube.data(), &vertices);
@@ -207,7 +229,7 @@ public:
                 const auto point = [&](std::size_t j) {
                     return glm::vec3(vertices[j], vertices[j + 1], vertices[j + 2]);
                 };
-                sampleTriangle(point(i), point(i + 8), point(i + 16), matte);
+                sampleTriangle(point(i), point(i + 8), point(i + 16), matte, owner);
             }
         }
     }
@@ -215,9 +237,11 @@ public:
     void sampleMesh(const std::vector<Triangle>& triangles, const sor_matte::Material* material)
     {
         for (const auto& triangle : triangles)
-            sampleTriangle(triangle[0], triangle[1], triangle[2], material);
+            sampleTriangle(triangle[0], triangle[1], triangle[2], material, 0);
     }
 
+    const std::vector<std::uint8_t>& owners() const { return owners_; }
+    const std::array<std::size_t,5>& bindingCounts() const { return bindingCounts_; }
     const ScreenSample& at(int x, int y) const { return cells_[y * width_ + x]; }
 
 private:
@@ -231,7 +255,7 @@ private:
                 height_ / 2.0f - glm::dot(relative, camera_.up) * perspectiveScale};
     }
 
-    void sampleTriangle(glm::dvec3 a, glm::dvec3 b, glm::dvec3 c, const sor_matte::Material* matte)
+    void sampleTriangle(glm::dvec3 a, glm::dvec3 b, glm::dvec3 c, const sor_matte::Material* matte, std::uint8_t owner)
     {
         constexpr double nearDepth = 0.001;
         const std::array<glm::dvec3, 3> triangle{a, b, c};
@@ -245,10 +269,10 @@ private:
             }
             if (endDepth >= nearDepth) polygon[count++] = end;
         }
-        for (int i = 1; i + 1 < count; ++i) sampleClippedTriangle(polygon[0], polygon[i], polygon[i + 1], matte);
+        for (int i = 1; i + 1 < count; ++i) sampleClippedTriangle(polygon[0], polygon[i], polygon[i + 1], matte, owner);
     }
 
-    void sampleClippedTriangle(glm::dvec3 a, glm::dvec3 b, glm::dvec3 c, const sor_matte::Material* matte)
+    void sampleClippedTriangle(glm::dvec3 a, glm::dvec3 b, glm::dvec3 c, const sor_matte::Material* matte, std::uint8_t owner)
     {
         const auto pa = project(a), pb = project(b), pc = project(c);
         const double inverseA = 1 / camera_.depth(a);
@@ -273,6 +297,7 @@ private:
                 if (depth < cell.depth) {
                     const auto position = depth * (u * inverseA * a + v * inverseB * b + w * inverseC * c);
                     cell = {static_cast<float>(depth), glm::vec3(position), glm::vec3(normal), matte};
+                    if (!owners_.empty()) owners_[y*width_ + x] = owner;
                 }
             }
         }
@@ -282,6 +307,8 @@ private:
     const PerspectiveCamera& camera_;
     double focalLength_;
     std::vector<ScreenSample> cells_;
+    std::vector<std::uint8_t> owners_;
+    std::array<std::size_t,5> bindingCounts_{};
 };
 
 float readVariable(const GrammarDocument& grammar, const std::string& name, float fallback)
@@ -867,6 +894,7 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
 {
     std::string meshPath, meshMaterial, scoreMaskPath, occlusionMaskPath, texturePath;
     std::optional<glm::vec3> fixedBaseColor;
+    std::string legFrameDirectory;
     std::optional<CameraHelixParameters> cameraHelix;
     std::optional<std::array<double, 3>> fovSweep;
     int scoreFrame = -1;
@@ -942,6 +970,11 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
                     meshPath = argv[argc - 2];
                     meshMaterial = argv[argc - 1];
                     argc -= 3;
+                } else if (std::string(argv[argc - 2]) == "--export-leg-frame") {
+                    if (!legFrameDirectory.empty() || !*argv[argc - 1])
+                        throw std::runtime_error("--export-leg-frame needs one new output directory");
+                    legFrameDirectory = argv[argc - 1];
+                    argc -= 2;
                 } else if (std::string(argv[argc - 2]) == "--score-mask") {
                     if (!scoreMaskPath.empty()) throw std::runtime_error("--score-mask was supplied more than once");
                     scoreMaskPath = argv[argc - 1];
@@ -993,7 +1026,7 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
                              " [--fov-sweep MIN_DEGREES MAX_DEGREES STEP_DEGREES]"
                              " [--mesh TRIANGLES.obj MATERIAL] [--score-mask MASK.png] [--occlusion-mask MASK.png] [--score-frame INDEX]"
                              " [--sequence COUNT] [--scores-only] [--static-geometry] [--texture IMAGE]"
-                             " [--base-color LINEAR_R LINEAR_G LINEAR_B]\n";
+                             " [--base-color LINEAR_R LINEAR_G LINEAR_B] [--export-leg-frame NEW_DIR]\n";
                 return 2;
             }
             dt = std::stod(argv[3]);
@@ -1104,7 +1137,13 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
             worldTexture = std::make_unique<WorldSpaceTriplanarTexture>(texturePath);
 
         if (scoreFrame >= schedule.count()) throw std::runtime_error("Score frame is outside the evaluation schedule");
-        const bool scoreOnly = scoresOnlyRequested || scoreFrame >= 0;
+        if (!legFrameDirectory.empty()) {
+            if (!meshPath.empty()) throw std::runtime_error("Leg IDs require a labelled grammar scene; external OBJ triangles carry no ownership");
+            if (!fixedBaseColor) throw std::runtime_error("Leg export requires --base-color R G B so rendered appearances are independent of the target image");
+            if (scoreFrame < 0 && schedule.count() != 1)
+                throw std::runtime_error("Select a single leg export frame with --score-frame INDEX or --sequence 1");
+        }
+        const bool scoreOnly = scoresOnlyRequested || scoreFrame >= 0 || !legFrameDirectory.empty();
         std::unique_ptr<unsigned char, decltype(&stbi_image_free)> scoreMask(nullptr, stbi_image_free);
         std::unique_ptr<unsigned char, decltype(&stbi_image_free)> occlusionMask(nullptr, stbi_image_free);
         const unsigned char* scoreMaskPixels = nullptr;
@@ -1229,7 +1268,7 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
             std::unique_ptr<ScreenArray> frameScreen;
             ScreenArray* screen = cachedScreen.get();
             if (!screen) {
-                frameScreen = std::make_unique<ScreenArray>(width, height, frameCamera);
+                frameScreen = std::make_unique<ScreenArray>(width, height, frameCamera, !legFrameDirectory.empty());
                 frameScreen->sample(*grammar.context);
                 frameScreen->sampleMesh(triangles, meshMaterialState ? &*meshMaterialState : nullptr);
                 if (staticGeometry) {
@@ -1302,6 +1341,12 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
                     if (auto mapped = patch->sample(cell)) baseColor = *mapped;
                 return std::pair<glm::vec3, glm::vec3>(gain * baseColor, gain);
             };
+
+            if (!legFrameDirectory.empty()) {
+                leg_frame::write(legFrameDirectory, width, height, screen->owners(), screen->bindingCounts(),
+                    index, grammarTime, seed, frameCamera, frameLookAt, *fixedBaseColor,
+                    [&](int offset) { return shadePixel(offset).first; });
+            }
 
             const auto accumulateScore = [&](int offset, glm::vec3 color) {
                 const auto* target = imagePixels + offset * 3;
@@ -1962,7 +2007,8 @@ int main(int argc, char** argv)
         if (argc == 2 && std::string(argv[1]) == "--help") {
             std::cout << "screen-array --multi-image MANIFEST.json\n"
                          "screen-array --batch-manifest MANIFEST.json|MANIFEST.tsv\n"
-                         "screen-array SCENE.p3d IMAGE DT DIMENSIONS SEED forward|backward [options]\n";
+                         "screen-array SCENE.p3d IMAGE DT DIMENSIONS SEED forward|backward [options]\n"
+                         "  --export-leg-frame NEW_DIR  Export one labelled grammar frame with explicit --base-color to rgb.npy and owner_id.npy\n";
             return 0;
         }
         if (argc == 3 && std::string(argv[1]) == "--batch-manifest") {

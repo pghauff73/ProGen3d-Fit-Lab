@@ -1,0 +1,20 @@
+# Synthetic validation fixture, selected continuous t=0.609375.
+# World Y up, +Z front. Mesh positions are in the reference scene units.
+# Full scene includes the seat so it can occlude a leg.
+Start -> [ Object(id(Chair) name(Chair) class(ChairAssembly) taxonomy(Furniture Chair))
+    [ [ SeatSupport ] [ LegFL ] [ LegFR ] [ LegRL ] [ LegRR ] ] ]
+
+SeatSupport -> [ Object(id(SeatSupport) name(SeatSupport) class(ChairBase) taxonomy(Furniture Chair Base))
+    [ T(0 0.645 0) S(0.7 0.1 0.6) !I(Cube material(oatmealbeigeroughcloth) 1 1) ] ]
+
+LegFL -> [ Object(id(LegFL) name(LegFL) class(ChairLeg) taxonomy(Furniture Chair Leg))
+    [ !I(TaperedSweep(samples(-0.372625 0.0073741929 0.312875 0.04 -0.28 0.67 0.23 0.051) up(0 0 1) segments(32) cap(all)) material(amberwarmwood) 1 1) ] ]
+
+LegFR -> [ Object(id(LegFR) name(LegFR) class(ChairLeg) taxonomy(Furniture Chair Leg))
+    [ !I(TaperedSweep(samples(0.372625 0.0073741929 0.312875 0.04 0.28 0.67 0.23 0.051) up(0 0 1) segments(32) cap(all)) material(amberwarmwood) 1 1) ] ]
+
+LegRL -> [ Object(id(LegRL) name(LegRL) class(ChairLeg) taxonomy(Furniture Chair Leg))
+    [ !I(TaperedSweep(samples(-0.372625 0.0073741929 -0.312875 0.04 -0.28 0.67 -0.23 0.051) up(0 0 1) segments(32) cap(all)) material(amberwarmwood) 1 1) ] ]
+
+LegRR -> [ Object(id(LegRR) name(LegRR) class(ChairLeg) taxonomy(Furniture Chair Leg))
+    [ !I(TaperedSweep(samples(0.372625 0.0073741929 -0.312875 0.04 0.28 0.67 -0.23 0.051) up(0 0 1) segments(32) cap(all)) material(amberwarmwood) 1 1) ] ]

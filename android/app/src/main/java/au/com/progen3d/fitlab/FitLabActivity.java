@@ -52,6 +52,7 @@ public final class FitLabActivity extends Activity {
     private WebView web;
     private volatile LocalExports activeExports;
     private volatile NativeFits activeNativeFits;
+    private ChairLegStudyBridge legStudy;
     private volatile PatchPhotos activePatchPhotos;
     private String pendingName;
     private File pendingFile;
@@ -67,7 +68,7 @@ public final class FitLabActivity extends Activity {
             return;
         }
         handlingBack = true;
-        current.evaluateJavascript("Boolean(window.FitLabProjectBack && window.FitLabProjectBack())", value -> {
+        current.evaluateJavascript("Boolean(window.FitLabCloseLegStudy?.() || window.FitLabProjectBack?.())", value -> {
             handlingBack = false;
             if (!Boolean.parseBoolean(value)) FitLabActivity.super.onBackPressed();
         });
@@ -151,6 +152,8 @@ public final class FitLabActivity extends Activity {
         web.addJavascriptInterface(activeExports, "FitLabAndroid");
         activePatchPhotos = new PatchPhotos();
         web.addJavascriptInterface(activePatchPhotos, "FitLabPatchPhotos");
+        legStudy = new ChairLegStudyBridge(getAssets(), web);
+        web.addJavascriptInterface(legStudy, "FitLabLegStudy");
         if (NativeScreenArray.isAvailable()) {
             activeNativeFits = new NativeFits();
             web.addJavascriptInterface(activeNativeFits, "FitLabNative");
@@ -175,6 +178,10 @@ public final class FitLabActivity extends Activity {
     private void disposeWorkspace() {
         WebView old = web;
         if (old == null) return;
+        if (legStudy != null) {
+            legStudy.close();
+            legStudy = null;
+        }
         activeExports = null;
         activeNativeFits = null;
         activePatchPhotos = null;

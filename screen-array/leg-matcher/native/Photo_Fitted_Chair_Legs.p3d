@@ -1,0 +1,23 @@
+# Original front and oblique photo fit; t=102 is a finite table index.
+# Front foot spacing = one relative unit. Original-resolution selected state.
+# Fixed leg albedo in linear RGB: 0.5587629079818726 0.3746263086795807 0.19049011170864105
+# See adjacent .material.json for the fixed albedo and reference lighting parameters.
+# World Y up, +Z front. Mesh positions are in the reference scene units.
+# Full scene includes the seat so it can occlude a leg.
+Start -> [ Object(id(Chair) name(Chair) class(ChairAssembly) taxonomy(Furniture Chair))
+    [ [ SeatSupport ] [ LegFL ] [ LegFR ] [ LegRL ] [ LegRR ] ] ]
+
+SeatSupport -> [ Object(id(SeatSupport) name(SeatSupport) class(ChairBase) taxonomy(Furniture Chair Base))
+    [ T(0 0.55 0) S(1.06 0.07 1.4) !I(Cube material(oatmealbeigeroughcloth) 1 1) ] ]
+
+LegFL -> [ Object(id(LegFL) name(LegFL) class(ChairLeg) taxonomy(Furniture Chair Leg))
+    [ !I(TaperedSweep(samples(-0.5 0.0110149238 0.709 0.0325 -0.34 0.55 0.599 0.035) up(0 0 1) segments(32) cap(all)) material(amberwarmwood) 1 1) ] ]
+
+LegFR -> [ Object(id(LegFR) name(LegFR) class(ChairLeg) taxonomy(Furniture Chair Leg))
+    [ !I(TaperedSweep(samples(0.5 0.0110149238 0.709 0.0325 0.34 0.55 0.599 0.035) up(0 0 1) segments(32) cap(all)) material(amberwarmwood) 1 1) ] ]
+
+LegRL -> [ Object(id(LegRL) name(LegRL) class(ChairLeg) taxonomy(Furniture Chair Leg))
+    [ !I(TaperedSweep(samples(-0.5 0.0110149238 -0.709 0.0325 -0.34 0.55 -0.599 0.035) up(0 0 1) segments(32) cap(all)) material(amberwarmwood) 1 1) ] ]
+
+LegRR -> [ Object(id(LegRR) name(LegRR) class(ChairLeg) taxonomy(Furniture Chair Leg))
+    [ !I(TaperedSweep(samples(0.5 0.0110149238 -0.709 0.0325 0.34 0.55 -0.599 0.035) up(0 0 1) segments(32) cap(all)) material(amberwarmwood) 1 1) ] ]

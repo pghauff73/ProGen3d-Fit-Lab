@@ -1,0 +1,553 @@
+{
+  "schema_version": 1,
+  "units": "Original-image (x,y) pixels, x right, y down, origin top left. Source image frame uses half-open (left,top,right,bottom).",
+  "identity_axes": "FL/FR are the archived front pair (+Z) with model X negative/positive; RL/RR are the rear pair (−Z) with X negative/positive. These are fixed model IDs across views.",
+  "source_provenance": {
+    "focal_depth_inputs.json": "77eca58c29bfc187bb9678d8281186b18def5ed3e0d693a20c7b4419b8067614",
+    "focal_depth_results.json": "ccc7a1fdbb6165d3696868baf1c8168554aea06d12ac3b05cc4d19b6d7f9c5d1",
+    "upstream_sha256_recorded_in_focal_depth_inputs": {
+      "Chair_Feature_Matches.json": "14692436247d5e3659c0c74b2d925a3583038cd6bf63c6c1b9c16f19778f1402",
+      "Chair_3D_Lines.json": "acbd76ecef07a9f446d59b23bf8a7b3d3674f3de8291e273c5a75fcd0d5b54f8"
+    },
+    "verified_against_originals": true
+  },
+  "capture_calibration": {
+    "measured_focal_length": null,
+    "sensor_size": null,
+    "calibrated_principal_point": null,
+    "metric_scale": null,
+    "known_crop_before_saved_photo": null,
+    "projection_convention_used_in_prior_probe": "Square pixel pinhole, zero roll, principal point (w/2,h/2), vertical FOV, each view has its own camera pose; probes use front and oblique only.",
+    "selected_fov": null,
+    "fov_probe_summary": [
+      {
+        "assumption": "fixed_footprint_depth",
+        "best_tested_vertical_deg": 27,
+        "pooled_training_reprojection_rms_px": 7.872657279385767
+      },
+      {
+        "assumption": "refitted_footprint_depth",
+        "best_tested_vertical_deg": 35,
+        "pooled_training_reprojection_rms_px": 4.699284317993911
+      }
+    ],
+    "historical_model_vertical_fov_deg": 27
+  },
+  "geometry_prior": {
+    "ordered_leg_ids": [
+      "FL",
+      "FR",
+      "RL",
+      "RR"
+    ],
+    "old_foot_xyz_relative": [
+      [
+        -0.5,
+        0.0,
+        0.709
+      ],
+      [
+        0.5,
+        0.0,
+        0.709
+      ],
+      [
+        -0.5,
+        0.0,
+        -0.709
+      ],
+      [
+        0.5,
+        0.0,
+        -0.709
+      ]
+    ],
+    "units": "Front left–right foot spacing = 1; Y = 0 is the floor. Fits use the labels as priors, no independent physical measurements.",
+    "leg_axes_xyz_relative": {
+      "FL": {
+        "points_xyz": [
+          [
+            -0.5,
+            0.0,
+            0.709
+          ],
+          [
+            -0.35325,
+            0.46122,
+            0.56427
+          ]
+        ],
+        "status": "estimated_axis_upper_end_is_visible_extent",
+        "reprojection_error_px": {
+          "Front": 1.36,
+          "35° from front": 2.92
+        }
+      },
+      "FR": {
+        "points_xyz": [
+          [
+            0.5,
+            0.0,
+            0.709
+          ],
+          [
+            0.35674,
+            0.47534,
+            0.62563
+          ]
+        ],
+        "status": "estimated_axis_upper_end_is_visible_extent",
+        "reprojection_error_px": {
+          "Front": 8.41,
+          "35° from front": 15.75
+        }
+      },
+      "RL": {
+        "points_xyz": [
+          [
+            -0.5,
+            0.0,
+            -0.709
+          ],
+          [
+            -0.40602,
+            0.30118,
+            -0.60091
+          ]
+        ],
+        "status": "estimated_axis_upper_end_is_visible_extent",
+        "reprojection_error_px": {
+          "Front": 0.6,
+          "35° from front": 18.02
+        }
+      },
+      "RR": {
+        "points_xyz": [
+          [
+            0.5,
+            0.0,
+            -0.709
+          ],
+          [
+            0.43763,
+            0.22548,
+            -0.57987
+          ]
+        ],
+        "status": "estimated_axis_upper_end_is_visible_extent",
+        "reprojection_error_px": {
+          "Front": 3.75,
+          "35° from front": 2.4
+        }
+      }
+    },
+    "leg_axis_order": "3D arrays run from floor tip to estimated upper visible extent. Image polylines run from visible upper extent to floor tip; the upper extent may be occlusion and is not an attachment label."
+  },
+  "foot_masks": "The manual source records visible leg-axis extents and point tips. No per-leg silhouette masks, hidden attachments, or camera-calibration measurements are included.",
+  "views": [
+    {
+      "key": "front",
+      "name": "Front",
+      "source_photo": "Screenshot_20261129_082631_Chrome~2.webp",
+      "sha256": "6e050c44ca3ebd57dc1612848029f15081e0f08657b1849129570101e8760903",
+      "image_width_height": [
+        988,
+        1133
+      ],
+      "coordinate_frame_original_xyxy": [
+        0,
+        0,
+        988,
+        1133
+      ],
+      "photographic_crop_intrinsics_unknown": true,
+      "source_processing_crop_xyxy": null,
+      "observations": [
+        {
+          "source_label": "FL",
+          "physical_id": "FL",
+          "xy": [
+            146,
+            1088
+          ],
+          "polyline_original_xy": [
+            [
+              257,
+              755
+            ],
+            [
+              146,
+              1088
+            ]
+          ],
+          "source": "Chair_Feature_Matches.json → views → Front → lines → FL → last point",
+          "visibility": "labelled_visible_tip"
+        },
+        {
+          "source_label": "FR",
+          "physical_id": "FR",
+          "xy": [
+            847,
+            1080
+          ],
+          "polyline_original_xy": [
+            [
+              747,
+              755
+            ],
+            [
+              847,
+              1080
+            ]
+          ],
+          "source": "Chair_Feature_Matches.json → views → Front → lines → FR → last point",
+          "visibility": "labelled_visible_tip"
+        },
+        {
+          "source_label": "RL",
+          "physical_id": "RL",
+          "xy": [
+            253,
+            894
+          ],
+          "polyline_original_xy": [
+            [
+              278,
+              808
+            ],
+            [
+              253,
+              894
+            ]
+          ],
+          "source": "Chair_Feature_Matches.json → views → Front → lines → RL → last point",
+          "visibility": "labelled_visible_tip"
+        },
+        {
+          "source_label": "RR",
+          "physical_id": "RR",
+          "xy": [
+            748,
+            891
+          ],
+          "polyline_original_xy": [
+            [
+              727,
+              804
+            ],
+            [
+              748,
+              891
+            ]
+          ],
+          "source": "Chair_Feature_Matches.json → views → Front → lines → RR → last point",
+          "visibility": "labelled_visible_tip"
+        }
+      ],
+      "visibility_by_physical_id": {
+        "FL": "labelled_visible_tip",
+        "FR": "labelled_visible_tip",
+        "RL": "labelled_visible_tip",
+        "RR": "labelled_visible_tip"
+      },
+      "camera_initialization": {
+        "azimuth_rad": 0.005597923770824979,
+        "elevation_rad": 0.05704360209647562,
+        "distance_relative": 4.008924315645254,
+        "target_xyz_relative": [
+          -0.007313965928377878,
+          0.7082675500741307,
+          0.03345445846208916
+        ],
+        "archived_foot_reprojection_rms_px": 4.66,
+        "source": "Chair_3D_Lines.json → cameras → Front",
+        "status": "Historical fitted orbit at assumed vertical FOV 27°. Camera intrinsics, distance and pose are uncalibrated."
+      },
+      "note": "All four IDs labelled in original photograph."
+    },
+    {
+      "key": "oblique",
+      "name": "35° from front",
+      "source_photo": "Screenshot_20261129_082610_Chrome.webp",
+      "sha256": "8b143233deda893b0b86678729a92de12344fe6a776c3acdd9ede37a2204adfe",
+      "image_width_height": [
+        1144,
+        1129
+      ],
+      "coordinate_frame_original_xyxy": [
+        0,
+        0,
+        1144,
+        1129
+      ],
+      "photographic_crop_intrinsics_unknown": true,
+      "source_processing_crop_xyxy": null,
+      "observations": [
+        {
+          "source_label": "FL",
+          "physical_id": "FL",
+          "xy": [
+            448,
+            1086
+          ],
+          "polyline_original_xy": [
+            [
+              503,
+              751
+            ],
+            [
+              448,
+              1086
+            ]
+          ],
+          "source": "Chair_Feature_Matches.json → views → 35° from front → lines → FL → last point",
+          "visibility": "labelled_visible_tip"
+        },
+        {
+          "source_label": "FR",
+          "physical_id": "FR",
+          "xy": [
+            1013,
+            990
+          ],
+          "polyline_original_xy": [
+            [
+              919,
+              713
+            ],
+            [
+              1013,
+              990
+            ]
+          ],
+          "source": "Chair_Feature_Matches.json → views → 35° from front → lines → FR → last point",
+          "visibility": "labelled_visible_tip"
+        },
+        {
+          "source_label": "RL",
+          "physical_id": "RL",
+          "xy": [
+            201,
+            898
+          ],
+          "polyline_original_xy": [
+            [
+              288,
+              686
+            ],
+            [
+              201,
+              898
+            ]
+          ],
+          "source": "Chair_Feature_Matches.json → views → 35° from front → lines → RL → last point",
+          "visibility": "labelled_visible_tip"
+        },
+        {
+          "source_label": "RR",
+          "physical_id": "RR",
+          "xy": [
+            645,
+            840
+          ],
+          "polyline_original_xy": [
+            [
+              645,
+              738
+            ],
+            [
+              645,
+              840
+            ]
+          ],
+          "source": "Chair_Feature_Matches.json → views → 35° from front → lines → RR → last point",
+          "visibility": "labelled_visible_tip"
+        }
+      ],
+      "visibility_by_physical_id": {
+        "FL": "labelled_visible_tip",
+        "FR": "labelled_visible_tip",
+        "RL": "labelled_visible_tip",
+        "RR": "labelled_visible_tip"
+      },
+      "camera_initialization": {
+        "azimuth_rad": -0.4143066773102507,
+        "elevation_rad": 0.09843286721844914,
+        "distance_relative": 4.2792476430889925,
+        "target_xyz_relative": [
+          0.017856344898244014,
+          0.6863586993497659,
+          -0.010958852965199951
+        ],
+        "archived_foot_reprojection_rms_px": 12.11,
+        "source": "Chair_3D_Lines.json → cameras → 35° from front",
+        "status": "Historical fitted orbit at assumed vertical FOV 27°. Camera intrinsics, distance and pose are uncalibrated."
+      },
+      "note": "All four IDs labelled. The 35° view name is approximate and is distinct from estimated azimuth."
+    },
+    {
+      "key": "back",
+      "name": "Back",
+      "source_photo": "Screenshot_20261129_082620_Chrome(1).webp",
+      "sha256": "63b28a61ed25815fd1d9caf43bad68d602524b0a4f8d28b24509aa5f5692bf95",
+      "image_width_height": [
+        1156,
+        1180
+      ],
+      "coordinate_frame_original_xyxy": [
+        0,
+        0,
+        1156,
+        1180
+      ],
+      "photographic_crop_intrinsics_unknown": true,
+      "source_processing_crop_xyxy": null,
+      "observations": [
+        {
+          "source_label": "RL",
+          "physical_id": "RL",
+          "xy": [
+            856,
+            1143
+          ],
+          "polyline_original_xy": [
+            [
+              799,
+              836
+            ],
+            [
+              856,
+              1143
+            ]
+          ],
+          "source": "Chair_Feature_Matches.json → views → Back (check view) → lines → RL → last point",
+          "visibility": "labelled_visible_tip"
+        },
+        {
+          "source_label": "RR",
+          "physical_id": "RR",
+          "xy": [
+            235,
+            1133
+          ],
+          "polyline_original_xy": [
+            [
+              308,
+              824
+            ],
+            [
+              235,
+              1133
+            ]
+          ],
+          "source": "Chair_Feature_Matches.json → views → Back (check view) → lines → RR → last point",
+          "visibility": "labelled_visible_tip"
+        }
+      ],
+      "visibility_by_physical_id": {
+        "FL": "unannotated_visibility_unknown",
+        "FR": "unannotated_visibility_unknown",
+        "RL": "labelled_visible_tip",
+        "RR": "labelled_visible_tip"
+      },
+      "camera_initialization": null,
+      "note": "Only the rear pair was assigned to physical IDs. In this view the RL label is on image right."
+    },
+    {
+      "key": "left",
+      "name": "Left side",
+      "source_photo": "Screenshot_20261129_082626_Chrome.webp",
+      "sha256": "45feae71c2a97223fa3de0b5184bfde3e1fa46e82cdffaedb3a2d88bdfa8d686",
+      "image_width_height": [
+        1242,
+        1337
+      ],
+      "coordinate_frame_original_xyxy": [
+        0,
+        0,
+        1242,
+        1337
+      ],
+      "photographic_crop_intrinsics_unknown": true,
+      "source_processing_crop_xyxy": null,
+      "observations": [
+        {
+          "source_label": "FL",
+          "physical_id": "FL",
+          "xy": [
+            1076,
+            1261
+          ],
+          "polyline_original_xy": [
+            [
+              987,
+              924
+            ],
+            [
+              1076,
+              1261
+            ]
+          ],
+          "source": "Chair_Feature_Matches.json → views → Left side → lines → FL → last point",
+          "visibility": "labelled_visible_tip"
+        },
+        {
+          "source_label": "RL",
+          "physical_id": "RL",
+          "xy": [
+            350,
+            1250
+          ],
+          "polyline_original_xy": [
+            [
+              439,
+              947
+            ],
+            [
+              350,
+              1250
+            ]
+          ],
+          "source": "Chair_Feature_Matches.json → views → Left side → lines → RL → last point",
+          "visibility": "labelled_visible_tip"
+        }
+      ],
+      "visibility_by_physical_id": {
+        "FL": "labelled_visible_tip",
+        "FR": "unannotated_visibility_unknown",
+        "RL": "labelled_visible_tip",
+        "RR": "unannotated_visibility_unknown"
+      },
+      "camera_initialization": {
+        "azimuth_rad": -1.5371559338777048,
+        "elevation_rad": 0.2505830899018896,
+        "distance_relative": 5.393225515843227,
+        "target_xyz_relative": [
+          -0.24266440562823233,
+          1.109367497760941,
+          -0.18416185886868539
+        ],
+        "archived_foot_reprojection_rms_px": 1.98,
+        "source": "Chair_3D_Lines.json → cameras → Left side",
+        "status": "Historical fitted orbit at assumed vertical FOV 27°. Camera intrinsics, distance and pose are uncalibrated."
+      },
+      "note": "Only FL and RL were assigned to physical IDs. The far-side tips have no archived 2D observations."
+    }
+  ],
+  "identity_source": {
+    "file": "Chair_Feature_Matches.json",
+    "method": "manual correspondences, approximate, no 3D fit",
+    "labels": {
+      "FL": "front left leg",
+      "FR": "front right leg",
+      "RL": "rear left leg",
+      "RR": "rear right leg"
+    },
+    "rule": "Use view-independent archived FL/FR/RL/RR physical identifiers only. Image left/right switches in a rear view. Omission gives unknown visibility; no physical identity assigned to other pixels."
+  },
+  "coverage": {
+    "labelled_points": 12,
+    "unknown_leg_view_pairs": 4,
+    "number_views": 4
+  }
+}
