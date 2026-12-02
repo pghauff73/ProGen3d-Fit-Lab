@@ -1,26 +1,56 @@
 # ProGen3D Fit Lab for Android
 
+## Version 0.4 chair projects
+
+Fit Lab 0.4 opens on a saved Projects list. Create a chair project, add photographs, review their roles and outlines, fit the shared chair, and accept a revision. The Result tab shows the fitted chair in a bundled WebGL 2 PBR viewer with shadows, a photo overlay, per-view fit measurements and the native screen-array camera, light and warning reports. Exports include OBJ, P3D, project JSON and native JSON. The earlier studies are available through **Studies**.
+
+The Patches tab links one named chair surface across photos using four ordered landmarks, an outline and exclusion region. **Compare patches** reports the registered photo RGB residual and shared 2D footprint. **Texture** can extract supported texels from at least two fit photos or import a PNG. It exposes offset U/V, width, height, rotation and edge repeat, plus a coverage map and per-texel source inspection. Accepting a texture creates a new revision. **Validate in screen-array** runs fixed-albedo and textured passes under the same selected light, camera, geometry and patch mask; an independent holdout showing the same face must improve before the texture is eligible for scoring. The exported bundle includes the accepted PNG and both native reports.
+
+The bundled chair sample has five generated views: three fit views, a same-face holdout and a rear holdout. It includes patch annotations so the complete workflow can be tried offline. These generated views are a functional fixture and do not establish accuracy on real chair photos. Real-source fitting, handset interaction, upgrade from an installed 0.3 APK and 16 KB page-size behaviour require physical-device evidence. The native audit scores re-encoded previews while Android retains immutable originals with hashes in app-private storage. A pixel-accurate original-resolution scoring path is still needed. The chair face model uses planar placement; shallow 3D surface-curvature search from the end-to-end plan is still outstanding.
+
+The editable workspace is under `workspace/`. After editing, run `python workspace/assemble.py --sync` from this directory. The three.js WebGL bundle is generated from pinned dependencies by `npm_config_cache=/tmp/fitlab-npm-cache bash tools/build-viewer.sh`. The full [design and implementation record](../docs/fit-lab-0.4/README.md) includes the plans and images.
+
+For a repeatable desktop smoke test with actual WebGL 2 and the C++ renderer, build the host `screen-array` executable from this checkout, then run `FITLAB_SCREEN_ARRAY_BIN=/absolute/path/to/screen-array node tests/project-browser.mjs`. The test exercises browser photo import, a saved five-view project, geometry fitting, native camera/light audit, same-face patch matching, two-photo texture extraction, paired native validation, ZIP export and reload. It writes synthetic fixture bundles to `/tmp` and updates the synthetic 0.4 result screenshot in the design record. Run the bundled Android instrumentation suite on an arm64 handset to verify the native APK separately.
+
 This Android Studio project opens the bundled Fit Lab workspace in a local WebView. The chair, its six synthetic references, the perspective renderer, movable panels, keyboard and live event monitor run on device. Android’s document picker grants access to the chosen export file. The screen-array calculation in the workspace is a JavaScript reference implementation for the chair study.
 
 Get the first debug APK, its SHA-256 and verification results in the [milestone 1 build folder](dist/m1/).
 
+Version 0.2 adds an on-device multi-image screen-array sample. In **Controls**, choose **Run native fit sample**. The native engine fits two bundled synthetic views, evaluates a third holdout, and displays each view’s silhouette overlap and RGB error. Export its JSON report or selected lighting grammar with Android’s document picker. The sample should recover a 34° vertical field of view, an 800 lux directional light, and silhouette IoU 1.0 in all three views. The native run uses these bundled inputs. The existing six-view chair workspace remains available.
+
+## Multi-photo patch matching
+
+Open **Patches** from the bottom bar. **Load sample** demonstrates the workflow with three generated views. **Add photos** accepts up to eight images of the same chair surface through Android’s document picker.
+
+1. Select the RGB reference. In every view, mark the same four landmarks around the patch in order. Start at the same physical corner.
+2. Optionally trace the visible outline and one exclusion polygon per view. Choose **Holdout** for an independent comparison view. The reference is a fit view.
+3. Choose **Compare patches**. Registered reference and selected views share a 48 × 48 grid. The residual map shows Euclidean linear RGB distance over comparable cells. Check coverage and the sample count alongside the mean.
+4. Trace an independent outline in at least two fit photos to fit a shared four-arc Bézier footprint. The fit varies arm lengths, orientation, and corner handle ratios in normalized patch coordinates. Holdout outlines are scored after selection. Export the local patch JSON to retain annotations, fitted parameters, roles and measurements.
+
+The current matching model uses planar projective registration and scores the oriented photo previews. Android downsamples and re-encodes these previews before scoring. Exposure and lighting changes can increase the RGB distance. A curved surface can invalidate the planar alignment. This workspace fits a 2D footprint. Surface curvature, calibrated texture fitting, native mesh reconstruction and photo-session persistence are future work. The native whole-chair screen-array audit keeps its existing metrics, warnings and export.
+
 ## Build and run
 
-Use JDK 17, Android SDK Platform 35, Build Tools 34.0.0 and Platform Tools. Set `ANDROID_HOME` to your SDK installation or configure the SDK path in Android Studio. Open `android/` as the project. The checked-in wrapper downloads Gradle 8.9 and checks its SHA-256. The first build also downloads Android Gradle Plugin 8.7.3 and the test dependencies.
+Use JDK 17, Android SDK Platform 35, Build Tools 34.0.0, Platform Tools, NDK 28.2.13676358 and CMake 3.22.1. Set `ANDROID_HOME` to the SDK. The Gradle 8.9 wrapper verifies its distribution checksum.
 
-From `android/`, run the following commands. Windows users can substitute `.\gradlew.bat` for `./gradlew`.
+The native APK targets **arm64-v8a**. Build on Linux x86-64 with `bash`, `curl`, `make`, `perl`, `tar`, and `sha256sum`. Use a sibling `progen3d` checkout (tested at `56fa6c9`) or set `PROGEN3D_SOURCE_DIR` to its path. Install the GLM, Eigen, JsonCpp and libxml2 development headers (Debian package names `libglm-dev libeigen3-dev libjsoncpp-dev libxml2-dev`). If they live outside `/usr/include`, set `FITLAB_NATIVE_HEADERS` to the directory containing `glm/`, `eigen3/`, `jsoncpp/` and `libxml2/`.
+
+From `android/`:
 
 ```sh
-./gradlew :app:assembleDebug :app:lintDebug
+bash tools/build-native-crypto.sh
+./gradlew :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n au.com.progen3d.fitlab/.FitLabActivity
 ```
+
+The crypto script verifies the upstream OpenSSL archive before building the arm64 static library. Set `FITLAB_OPENSSL_DIR` to an override containing an Android arm64 `libcrypto.a` and its `include/` if needed. To build the JavaScript reference workspace for other ABIs or on a host without native dependencies, add `-PfitLabReferenceOnly` to the Gradle command.
 
 The app supports Android 8.0 (API 26) and later with an up-to-date Android System WebView. Its manifest requests no permissions. The bundled fitting workspace runs offline.
 
 ## Device regression test
 
-Connect an Android device or start an emulator, then run `./gradlew :app:connectedDebugAndroidTest`. The test opens the installed activity and waits for the six-view chair fit. It checks 144 view evaluations, a leg position of −0.28, a taper of 0.60 and silhouette IoU of 1.0. It changes the leg position to −0.27, checks the six recalculated views and compares the exported grammar with the text shown in the editor. A second test pauses the fit, steps by one view, inspects a pixel, docks the inspector at 55% opacity and enters a new parameter with the floating keyboard. On Android 10 and later, a third test terminates the renderer, checks that the activity offers a retry and opens a fresh workspace. On Android 15 and later, the suite also checks that the workspace stays inside the visible system bars. The export test supplies a destination to the Android Save document request. Use the system picker on a phone to check the provider, cancel and retry gestures separately.
+Connect an Android device or start an emulator, then run `./gradlew :app:connectedDebugAndroidTest`. The test opens the installed activity and waits for the six-view chair fit. It checks 144 view evaluations, a leg position of −0.28, a taper of 0.60 and silhouette IoU of 1.0. It changes the leg position to −0.27, checks the six recalculated views and compares the exported grammar with the text shown in the editor. A second test pauses the fit, steps by one view, inspects a pixel, docks the inspector at 55% opacity and enters a new parameter with the floating keyboard. On Android 10 and later, a third test terminates the renderer, checks that the activity offers a retry and opens a fresh workspace. On Android 15 and later, the suite also checks that the workspace stays inside the visible system bars. The native build runs the bundled multi-image fit through the WebView bridge and checks the 34° result and all three per-view scores. The export test supplies a destination to the Android Save document request. Use the system picker on a phone to check the provider, cancel and retry gestures separately.
 
 ## Contents and exports
 

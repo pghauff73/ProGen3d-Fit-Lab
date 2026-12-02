@@ -3,6 +3,7 @@ package au.com.progen3d.fitlab;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -30,6 +31,11 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+
+import org.json.JSONObject;
+import org.json.JSONException;
+import java.util.LinkedHashSet;
+import android.util.Base64;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -39,13 +45,33 @@ import java.util.regex.Pattern;
 public final class FitLabActivity extends Activity {
     private static final String LOCAL_ORIGIN = "https://fitlab.invalid/";
     private static final int SAVE_DOCUMENT = 73;
+    private static final int PICK_PATCH_PHOTOS = 74;
     private static final Pattern EXPORT_NAME =
-            Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._ -]*\\.(?:json|p3d)");
+            Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._ -]*\\.(?:json|p3d|obj|mtl|png|zip)");
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private WebView web;
     private volatile LocalExports activeExports;
+    private volatile NativeFits activeNativeFits;
+    private volatile PatchPhotos activePatchPhotos;
     private String pendingName;
     private File pendingFile;
+    private boolean handlingBack;
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (handlingBack) return;
+        WebView current = web;
+        if (current == null) {
+            super.onBackPressed();
+            return;
+        }
+        handlingBack = true;
+        current.evaluateJavascript("Boolean(window.FitLabProjectBack && window.FitLabProjectBack())", value -> {
+            handlingBack = false;
+            if (!Boolean.parseBoolean(value)) FitLabActivity.super.onBackPressed();
+        });
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -123,6 +149,12 @@ public final class FitLabActivity extends Activity {
         });
         activeExports = new LocalExports();
         web.addJavascriptInterface(activeExports, "FitLabAndroid");
+        activePatchPhotos = new PatchPhotos();
+        web.addJavascriptInterface(activePatchPhotos, "FitLabPatchPhotos");
+        if (NativeScreenArray.isAvailable()) {
+            activeNativeFits = new NativeFits();
+            web.addJavascriptInterface(activeNativeFits, "FitLabNative");
+        }
         try (InputStream source = getAssets().open("workspace.html");
              ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
             copy(source, bytes);
@@ -144,22 +176,158 @@ public final class FitLabActivity extends Activity {
         WebView old = web;
         if (old == null) return;
         activeExports = null;
+        activeNativeFits = null;
+        activePatchPhotos = null;
+        handlingBack = false;
         web = null;
         if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old);
         old.destroy();
     }
 
+    public final class PatchPhotos {
+        private boolean picking;
+        private boolean projectPhotos;
+
+        @JavascriptInterface
+        public synchronized boolean pick() {
+            return startPicker(false);
+        }
+
+        @JavascriptInterface
+        public synchronized boolean pickProject() {
+            return startPicker(true);
+        }
+
+        private boolean startPicker(boolean storeOriginals) {
+            if (picking || activePatchPhotos != this) return false;
+            picking = true;
+            projectPhotos = storeOriginals;
+            runOnUiThread(() -> {
+                if (activePatchPhotos != this) return;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try {
+                    startActivityForResult(intent, PICK_PATCH_PHOTOS);
+                } catch (ActivityNotFoundException unavailable) {
+                    finishImport("Photo picker unavailable.", 0);
+                }
+            });
+            return true;
+        }
+
+        void picked(int result, Intent data) {
+            if (result != RESULT_OK || data == null) {
+                finishImport("Photo selection cancelled.", 0);
+                return;
+            }
+            LinkedHashSet<Uri> photos = new LinkedHashSet<>();
+            if (data.getData() != null) photos.add(data.getData());
+            ClipData clip = data.getClipData();
+            if (clip != null) {
+                for (int i = 0; i < clip.getItemCount() && photos.size() <= PatchPhotoImport.MAX_VIEWS; i++) {
+                    Uri uri = clip.getItemAt(i).getUri();
+                    if (uri != null) photos.add(uri);
+                }
+            }
+            writer.execute(() -> {
+                int index = 0, failures = 0;
+                for (Uri uri : photos) {
+                    if (index == PatchPhotoImport.MAX_VIEWS || activePatchPhotos != this) break;
+                    try {
+                        index++;
+                        JSONObject photo = projectPhotos
+                                ? PatchPhotoImport.readProjectPhoto(getContentResolver(), uri, index,
+                                    new File(getFilesDir(), "photo-originals"))
+                                : PatchPhotoImport.read(getContentResolver(), uri, index);
+                        String callback = projectPhotos ? "FitLabProjectPhoto" : "FitLabPatchPhoto";
+                        runOnUiThread(() -> sendPatchEvent(callback, photo.toString()));
+                    } catch (IOException | JSONException | RuntimeException problem) {
+                        failures++;
+                    }
+                }
+                int failed = failures + Math.max(0, photos.size() - PatchPhotoImport.MAX_VIEWS);
+                runOnUiThread(() -> finishImport("", failed));
+            });
+        }
+
+        private synchronized void finishImport(String message, int failed) {
+            picking = false;
+            sendPatchEvent(projectPhotos ? "FitLabProjectImportDone" : "FitLabPatchImportDone",
+                    JSONObject.quote(message) + "," + failed);
+        }
+
+        private void sendPatchEvent(String function, String arguments) {
+            if (activePatchPhotos == this && web != null) {
+                web.evaluateJavascript("window." + function + "?.(" + arguments + ")", null);
+            }
+        }
+    }
+
+    public final class NativeFits {
+        private boolean running;
+
+        @JavascriptInterface
+        public synchronized boolean runSample() {
+            if (activeNativeFits != this || running) return false;
+            running = true;
+            NativeScreenArray.runSample(FitLabActivity.this, result -> runOnUiThread(() -> deliver(result)));
+            return true;
+        }
+
+        @JavascriptInterface
+        public synchronized boolean auditProject(String request) {
+            if (running || activeNativeFits != this || request == null || request.length() > 6_000_000) return false;
+            running = true;
+            NativeScreenArray.auditProject(FitLabActivity.this, request,
+                    result -> runOnUiThread(() -> deliverProject(result)));
+            return true;
+        }
+
+        private synchronized void deliverProject(JSONObject result) {
+            running = false;
+            if (activeNativeFits != this || web == null) return;
+            web.evaluateJavascript("window.FitLabProjectAudit?.(JSON.parse("
+                    + JSONObject.quote(result.toString()) + "))", null);
+        }
+
+        private synchronized void deliver(JSONObject result) {
+            running = false;
+            if (activeNativeFits != this || web == null) return;
+            web.evaluateJavascript("window.FitLabNativeResult?.(JSON.parse("
+                    + JSONObject.quote(result.toString()) + "))", null);
+        }
+    }
+
     public final class LocalExports {
         @JavascriptInterface
         public boolean saveText(String name, String text) {
-            if (name == null || text == null || !EXPORT_NAME.matcher(name).matches()) return false;
+            if (text == null || text.length() > 8_000_000) return false;
+            if (name == null || !(name.endsWith(".json") || name.endsWith(".obj")
+                    || name.endsWith(".mtl") || name.endsWith(".p3d"))) return false;
+            return stage(name, text.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @JavascriptInterface
+        public boolean saveBinary(String name, String data) {
+            if (data == null || data.length() > 24_000_000 || name == null
+                    || !(name.endsWith(".png") || name.endsWith(".zip"))) return false;
+            try {
+                return stage(name, Base64.decode(data, Base64.NO_WRAP));
+            } catch (IllegalArgumentException invalid) {
+                return false;
+            }
+        }
+
+        private boolean stage(String name, byte[] bytes) {
+            if (!EXPORT_NAME.matcher(name).matches()) return false;
             synchronized (FitLabActivity.this) {
                 if (activeExports != this || pendingFile != null || isFinishing() || isDestroyed()) return false;
                 try {
                     pendingFile = File.createTempFile("fitlab-export-", ".utf8", getCacheDir());
                     pendingName = name;
                     try (FileOutputStream stream = new FileOutputStream(pendingFile)) {
-                        stream.write(text.getBytes(StandardCharsets.UTF_8));
+                        stream.write(bytes);
                     }
                 } catch (IOException failure) {
                     clearPending();
@@ -199,6 +367,10 @@ public final class FitLabActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PICK_PATCH_PHOTOS && activePatchPhotos != null) {
+            activePatchPhotos.picked(result, data);
+            return;
+        }
         if (request != SAVE_DOCUMENT) return;
         Uri destination = data == null ? null : data.getData();
         if (result != RESULT_OK || destination == null) {

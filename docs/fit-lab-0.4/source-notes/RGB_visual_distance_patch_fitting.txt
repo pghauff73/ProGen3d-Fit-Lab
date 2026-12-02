@@ -1,0 +1,82 @@
+# RGB visual distance, Bézier patches, and how to evolve the match
+
+The strongest next experiment is to **fit the patch boundary first, then test whether surface curvature improves the RGB match with camera, material, and lighting held fixed**. The previous experiments produced different winners under different controls. The latest Bézier experiment also found that most views had too few supported strips to estimate luminance curvature. Those results tell us where the current evidence is strong enough to guide the search.
+
+## 1. What RGB visual distance measures
+
+For every valid pixel in the overlap between the visible target patch and the rendered patch, `screen-array` compares the input image with the shaded screen array. It converts the input from sRGB to linear RGB before measuring the distance.
+
+```cpp
+if (insideTargetPatch(i, j) &&
+    renderedPatchVisible(i, j) &&
+    !targetOccluded(i, j)) {
+    const auto delta = inputLinearRGB(i, j) - screenArrayLinearRGB(i, j);
+    sum += std::sqrt(delta.r * delta.r +
+                     delta.g * delta.g +
+                     delta.b * delta.b);
+    ++comparedPixels;
+}
+```
+
+The **mean RGB distance** is `sum / comparedPixels`. C++ uses multiplication to square a channel difference because `^` is bitwise XOR. If there are zero compared pixels, the renderer records zero coverage and uses a maximum-error fallback for ranking. Always inspect the count alongside the error.
+
+Three measurements answer different questions:
+
+| Measurement | What it tells you |
+|---|---|
+| **Mean linear RGB distance** | How closely the compared pixels match in color and brightness. |
+| **Silhouette IoU** | How much the visible target and rendered masks overlap relative to their union. This penalizes both missing target area and rendered spill. |
+| **Boundary distance and coverage** | How far the edges are apart, and how much of the target supplied RGB evidence. A small overlap can produce a low RGB error while missing most of the patch. |
+
+The earlier visible-patch experiment combined **0.45 × (1 − IoU) + 0.15 × normalized boundary distance + 0.40 × normalized RGB error**, then added a shape complexity cost. Its boundary calculation used projected convex hulls, which can hide concave edge errors. The native renderer can report actual raster contour distances. Use those for future polygon and Bézier comparisons. [Visible patch fit report](/workspace/output/visible-patch-fit-report/report.html)
+
+**The RGB baseline matters.** In the legacy input-image-as-base-color mode, the shader can reuse the photograph’s own colors before comparing the result with the photograph. A low residual in that mode is partly a measure of how little the shader changed the input. A fixed linear albedo or independently measured texture makes lighting and curvature comparisons easier to interpret. Keep the same masks, base color, and scoring convention when comparing candidates.
+
+## 2. What the patch matching attempts found
+
+| Attempt | Result and what it established |
+|---|---|
+| **Leg and perspective fitting** | The legs provided camera pose and perspective cues. In the native multi-image chair fixture, the selected **29°** shared vertical FOV was at the lower edge of the search. There were no independent leg landmarks in that fixture, and the rear silhouette IoU was **0.542**. Treat those cameras as starting estimates for patch work. |
+| **Flat plate, light position, lumens, material, and texture** | The sampled plate search preferred **600 lumens**, ambient **0.85**, and zero texture strength. Lumens and ambient both landed at lower search bounds. Texture period was unidentifiable once its strength reached zero. These settings describe a sampled RGB minimum. |
+| **Early convex cap sweep** | The sweep could adjust light for each depth and selected **zero rise**. The small RGB residual under that setup cannot be compared directly with the later fixed-albedo scores. |
+| **Fixed-albedo placement → lighting → curvature** | Placement reduced error by about **2.6%**, the light position search by **8.1%**, and the best tested convex cap reduced error by **30.5%** relative to the flat comparison. The cap won at **0.040 model units**, the largest tested rise, leaving its best depth unresolved. |
+| **Controlled 37-mesh backrest comparison** | With the same traced footprint, camera, albedo, and light, the **flat panel scored 0.10896** mean RGB error. Very shallow curvature across screen X tied it at reported precision. Dome, dish, screen-Y cylinder, rolled rim, and saddle scored worse in this single view. |
+| **Multi-view placement and 86-candidate shape sweep** | The sweep covered flat, convex and concave caps, cylinders, elliptic caps, saddles, rolled rims, inward and outward points, and selected offset points. Footprints included squares, rounded squares, ellipses, superellipses, trapezoids, and regular polygons. A **square convex cap with rise 0.010** scored **0.07960**, close to the **flat square at 0.08171**. The masks came from projected model geometry, so the ranking remains provisional. |
+| **Bézier luminance pilot and follow-up** | The pilot fit three views and selected **30°** at the smallest tested fractional footprint. The follow-up included all four views in starter selection, grew each side independently, and recorded measurements beyond the first mismatch. It also selected **30°** as its diagnostic fallback, but **no starter passed** the stricter four-view uniformity test. |
+
+The flat and shallow convex results are both worth retaining as parent candidates. The experiments used different footprints, lighting freedoms, and evidence. A larger improvement in one run does not settle which geometry is correct across views. [Patch design sweep and full candidate table](/workspace/output/visible-patch-fit-report/patch-design-range.html)
+
+## 3. The new four-sided Bézier patch
+
+Define a center \(C\), a unit normal \(N\), and two perpendicular axes in its tangent plane. Rotate those axes around \(N\) by `porient`. In the rotated frame, the four arm endpoints are:
+
+- `F = (0, +plenforward)` and `B = (0, −plenback)`
+- `L = (−plenleft, 0)` and `R = (+plenright, 0)`
+
+Start with all four arm lengths equal to `pinitsize`. Join **L→F→R→B→L** using four cubic Bézier arcs. In the tested construction, the tangent at each arm endpoint is perpendicular to its radial arm. The four `pcornerradius_*` values control their corresponding arcs, with each ratio strictly between 0 and 1. The experiment used:
+
+\[
+\text{handle length}=\min(\texttt{pinitsize}\times\text{corner ratio},\ 0.40\times\text{endpoint distance}).
+\]
+
+Despite the parameter name, the ratio is a **Bézier handle control**, with no implied circular radius. Matching tangent directions at the joins gives a smooth direction along the outline. Curvature can still change at a join. The outline controls the **footprint**; a separate height function along \(N\) controls whether the enclosed surface is flat, convex, concave, or curved differently along each axis. This separation lets the search improve the edge without also changing the bulge.
+
+### What the luminance curves say
+
+The follow-up measured relative linear image luminance. It converted each image from sRGB, applied Rec. 709 luminance weights, and divided by that view’s mean over the projected plate. **These measurements have no physical lumen calibration.**
+
+From each arm endpoint, the scan advanced by `dplen`, grew the two transverse widths independently by `dpwidth`, and clipped them to the Bézier boundary. When either side failed the support or luminance tolerance check, the scan switched to continuation at the last accepted widths, clipped to the remaining boundary. It kept recording strips even after their brightness left tolerance. This distinguishes **how far a uniform region grows** from **what the brightness does beyond that region**.
+
+The selected grid used `dplen = 0.010`, starting half-width `0.0175`, and `dpwidth = 0.005` model units. At the **±0.09467** tolerance, none of the 144 sufficiently sampled starter candidates passed. The fallback had `pinitsize = 0.050`, the largest radius tested. Its view means were fairly close after normalization, but image **1285** still had a within-patch standard deviation of **0.18037**. That single view’s variation was enough to fail the shared uniformity test.
+
+Only **1285** supplied three consecutive strips with enough pixels for a second-difference estimate. All **12** supported estimates stayed within the **45° normalized slope-turn criterion**. That criterion depends on the chosen luminance and step scales. It does not measure geometric bend angle, and the other three images supplied no comparable derivative evidence. The rear image also sees the opposite face, so including it meets the four-image diagnostic request but does not validate the same upholstery surface. [Full experiment, graphs, and CSV tables](/workspace/output/bezier-luminance-follow-up.zip)
+
+## 4. How to evolve the matching
+
+1. **Label the target independently.** Trace the same physical patch in every view that shows it. Mark confidently visible pixels, occlusions, and uncertain edges separately. Use the rear image for a rear-facing patch or a whole-chair camera check. For a front patch, use a different same-face view or reserve labeled pixels for validation.
+2. **Fit pose and footprint with shape evidence.** Start with the flat square and shallow square cap. Search the patch center, normal, and in-plane rotation. Keep the fitted cameras fixed during this comparison unless landmarks show a camera error. Then evolve the four arm lengths as two linked pairs before freeing them individually. Rank on IoU, actual contour distance, and minimum visible coverage.
+3. **Release Bézier controls only where the edges support them.** Start with one shared corner ratio. Change one corner at a time and retain a change only if it improves the corresponding projected edges across views. Compare square, rounded square, convex polygon, and four-arc Bézier footprints while keeping the same surface. A polygon cut projected along the normal can also trim a curved patch. Validate thick cuts separately for cap closure and triangulation.
+4. **Fit interior curvature with lighting and material controls.** Freeze the footprint and compare flat, shallow signed caps, and cylinders in each tangent direction. Try an elliptic cap, rolled rim, saddle, or offset inward/outward point only when the residual pattern motivates it. Compare geometry-only, material-only, and joint fits on the same pixels. Use the native multi-image renderer for shared point, directional, and combined rigs. Treat cast-shadow effects separately because the current CPU scorer does not evaluate them.
+5. **Use luminance curves to propose changes, then verify them in renders.** Use higher-resolution images or wider strips to get supported measurements in multiple same-face views. Record each strip’s pixel count, signed residual, width, and stop reason. If a brightness transition repeats at the same model-space position across views under a shared light, test a corresponding curvature or material change. Keep it only if the rendered candidate improves independent evidence and survives a finer tessellation.
+
+For the next run, I’d compare **a flat square, the existing shallow cap, and a flat four-arc Bézier patch** on independently traced masks. The first comparison tests whether rounding the outline earns its extra parameters. Adding shallow curvature to the winning footprint then tests whether the interior geometry earns its own.

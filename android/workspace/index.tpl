@@ -1,18 +1,235 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111719"><meta name="color-scheme" content="dark"><title>ProGen3D Fit Lab · Live workspace</title>
-<style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style></head><body>
+<style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style></head><body>
 <header class="brandbar"><div class="brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="m16 2 12 7v14l-12 7-12-7V9zM4 9l12 7 12-7M16 16v14M10 5.5l12 7"/></svg></div><h1>ProGen3D <strong>Fit Lab</strong></h1><span class="headerfile">Chair.p3d</span><span class="status" id="status"><i></i><span>Ready</span></span></header>
+<button id="projectReturn" hidden aria-label="Return to Fit Lab projects">Projects</button>
 <main id="workspace" aria-label="Floating panel workspace"></main>
-<footer class="workbar"><div class="toolnav" id="toolnav" aria-label="Show panels"></div><div class="runactions"><button class="iconbutton" id="step" title="Step one calculation batch" aria-label="Step one calculation batch"></button><button class="runbutton" id="play"><span id="play-icon"></span><span id="play-label">Run fit</span></button></div></footer>
+<footer class="workbar"><div class="toolnav" id="toolnav" aria-label="Show panels"></div><div class="runactions"><button class="chip" id="patchOpen">Patches</button><button class="iconbutton" id="step" title="Step one calculation batch" aria-label="Step one calculation batch"></button><button class="runbutton" id="play"><span id="play-icon"></span><span id="play-label">Run fit</span></button></div></footer>
 <div id="brief" class="brief" role="status"></div>
 <template id="tpl-viewport"><div class="viewportcontent"><div class="vtoolbar"><select id="viewSel" aria-label="Camera view"></select><select id="layerSel" aria-label="Screen array layer"><option value="overlay">Contour overlay</option><option value="reference">Reference</option><option value="render">Grammar render</option><option value="residual">Residual</option><option value="patch">Leg patch</option><option value="gain">Light gain</option><option value="threshold">Threshold</option><option value="depth">Depth</option><option value="coverage">Coverage</option></select></div><div id="stage" class="stage"><canvas id="viewportCanvas" aria-label="Chair rendering, tap to inspect a sample" tabindex="0"></canvas><span class="stagebadge" id="stageBadge">Front left</span><div id="reticle" class="reticle"></div></div><div class="legendbar"><span class="legend"><i class="observed"></i>Observed</span><span class="legend"><i class="projected"></i>Projected</span><span class="stagehint">Tap to sample</span></div><div class="fitprogress"><i id="runprogress"></i></div></div></template>
 <template id="tpl-monitor"><div class="monitorcontent"><div class="monhead"><span class="livepoint"></span><strong id="phaseText">Ready</strong><span class="count" id="eventCount">0 events</span></div><div class="filters"><select id="eventFilter" aria-label="Event filter"><option value="calc">Calculations</option><option value="all">All events</option><option value="ui">Interface</option></select><button id="freezeLog" class="chip">Freeze list</button><button id="exportEvents" class="chip" title="Save the retained event log as JSON">Save log</button></div><canvas id="eventRibbon" height="29" role="img" aria-label="Timeline of emitted computation and interaction events"></canvas><div class="log" id="eventLog" aria-label="Event log"></div></div></template>
 <template id="tpl-views"><div class="sheet"><div class="panelintro"><strong>Six views · one grammar</strong><span>Generated reference set</span></div><div id="viewList" class="viewlist"></div><div class="keyvalues"><div><span>Silhouette overlap</span><strong id="meanIou">—</strong></div><div><span>RGB error</span><strong id="meanRgb">—</strong></div></div><p class="helper">Scores update after each projected view. The same two grammar parameters apply to all six.</p></div></template>
 <template id="tpl-grammar"><div class="sheet"><div class="panelintro"><strong>Chair.p3d</strong><span id="revText">Shared parameters</span></div><div class="fieldgrid"><label>Front-left leg X<input id="paramX" type="text" inputmode="none" autocomplete="off" spellcheck="false" aria-label="Front-left leg X"></label><label>Foot / top width<input id="paramT" type="text" inputmode="none" autocomplete="off" spellcheck="false" aria-label="Foot to top width ratio"></label></div><div class="btngroup"><button id="apply" class="primarysmall">Apply parameters</button><button id="keyboardOpen" class="chip">Keyboard</button></div><div id="revisionDiff" class="revisiondiff"></div><pre id="sourceCode" class="source"></pre><button id="exportFit" class="chip">Export fit JSON</button><p class="helper">Applying a manual edit recalculates the views. Open the sample inspector to examine an individual pixel.</p></div></template>
 <template id="tpl-details"><div class="sheet inspect"><div class="panelintro"><strong id="detailTitle">Sample inspector</strong><span id="detailTag">Live</span></div><p id="detailDesc" class="helper">Tap the viewport for a sample or select a calculation in the monitor.</p><div id="detailData" class="detaildata"></div><div class="tracebar"><label><input type="checkbox" id="fullTrace"> Capture detailed raster traces</label><button id="saveTrace" class="chip" disabled>Save latest trace</button></div><div class="btngroup"><button id="followLatest" class="chip">Follow latest event</button></div></div></template>
-<template id="tpl-controls"><div class="sheet"><div class="panelintro"><strong>Calculation playback</strong><span>Screen-array study</span></div><div class="btngroup"><button id="ctrlStart" class="primarysmall">Run fit</button><button id="ctrlStep" class="chip">Step</button><button id="ctrlStop" class="chip">Stop</button><button id="ctrlReset" class="chip">Reset</button></div><div class="btngroup auxbuttons"><button class="chip" data-open="camera">Camera model</button><button class="chip" data-open="lighting">Light model</button></div><div id="pipeline" class="pipeline"></div><p class="helper">Drag a panel by its title. Its menu contains docking, position and transparency controls. Drag a corner to resize it.</p><p class="helper">This local demonstration fits one chair to six generated reference views. Calculation events come from the running perspective renderer and fitting loop.</p></div></template>
+<template id="tpl-controls"><div class="sheet"><div class="panelintro"><strong>Calculation playback</strong><span>Screen-array study</span></div><div class="btngroup"><button id="ctrlStart" class="primarysmall">Run fit</button><button id="ctrlStep" class="chip">Step</button><button id="ctrlStop" class="chip">Stop</button><button id="ctrlReset" class="chip">Reset</button></div><div class="btngroup auxbuttons"><button class="chip" data-open="camera">Camera model</button><button class="chip" data-open="lighting">Light model</button></div><div id="pipeline" class="pipeline"></div><section id="deviceNativeFit" hidden><div class="btngroup"><button id="runNativeSample" class="primarysmall">Run native fit sample</button><button id="saveNativeReport" class="chip" hidden>Export native report</button><button id="saveNativeGrammar" class="chip" hidden>Export selected grammar</button></div><p id="deviceNativeStatus" class="helper" role="status"></p><pre id="deviceNativeScores" class="source" hidden></pre></section><p class="helper">Drag a panel by its title. Its menu contains docking, position and transparency controls. Drag a corner to resize it.</p><p class="helper">This local demonstration fits one chair to six generated reference views. Calculation events come from the running perspective renderer and fitting loop.</p></div></template>
 <template id="tpl-camera"><div class="sheet"><div class="panelintro"><strong>Perspective camera</strong><span id="cameraName"></span></div><canvas id="cameraMap" width="480" height="148" aria-label="Top down camera positions"></canvas><pre id="cameraData" class="source"></pre><p class="helper">The illuminated camera marks the view being calculated.</p></div></template>
 <template id="tpl-lighting"><div class="sheet"><div class="panelintro"><strong>ScreenKey</strong><span>Shared point light</span></div><canvas id="gainPreview" width="230" height="132" aria-label="Live calculated lighting gain"></canvas><pre id="lightData" class="source"></pre></div></template>
 <template id="tpl-native"><div class="sheet"><div class="panelintro"><strong>Native screen-array</strong><span id="nativeStatus">Connecting</span></div><p class="helper">Frame statistics received from the renderer's JSON output.</p><pre class="source" id="nativeData">Awaiting a frame…</pre></div></template>
+<dialog id="patchWorkspace" class="patch-workspace" aria-labelledby="patchTitle"><div class="patch-body">
+<header class="patch-header"><h2 id="patchTitle">Patch matching</h2><button id="patchClose">Close</button></header>
+<div class="patch-actions"><button class="patch-primary" id="patchImport">Add photos</button><button id="patchSample">Load sample</button><input id="patchFiles" type="file" accept="image/*" multiple hidden></div>
+<p class="patch-help">Use photos of the same face of a chair part. Choose a reference. Mark the same four points around the patch in order, starting at the same corner in each photo.</p>
+<div id="patchFilmstrip" class="patch-filmstrip" aria-label="Patch photos"></div>
+<section id="patchEditor" hidden>
+<div class="patch-actions"><label>View role <select id="patchRole"><option value="fit">Fit</option><option value="holdout">Holdout</option></select></label><button id="patchReference">Use as reference</button><button id="patchRemove">Remove photo</button></div>
+<div class="patch-tools" aria-label="Annotation tool"><button data-patch-tool="anchors">Landmarks</button><button data-patch-tool="outline">Outline</button><button data-patch-tool="occlusion">Occlusion</button><button id="patchUndo">Undo point</button></div>
+<p id="patchInstruction" class="patch-help"></p>
+<canvas id="patchPhoto" class="patch-photo" tabindex="0" aria-label="Photo annotation. Use arrow keys to move the cursor and Enter to add a point."></canvas>
+<div class="patch-actions"><button class="patch-primary" id="patchCalculate">Compare patches</button><button id="patchExport" hidden>Export patch JSON</button></div>
+</section>
+<p id="patchStatus" class="patch-status" role="status"></p>
+<section id="patchResults" class="patch-results" hidden>
+<h3>Registered comparison</h3>
+<div class="patch-grid">
+<figure><canvas id="patchRefImage" width="48" height="48" aria-label="Registered reference patch"></canvas><figcaption>Reference</figcaption></figure>
+<figure><canvas id="patchViewImage" width="48" height="48" aria-label="Registered selected patch"></canvas><figcaption>Selected view</figcaption></figure>
+<figure><canvas id="patchResidual" width="48" height="48" aria-label="Linear RGB residual map"></canvas><figcaption>RGB residual</figcaption></figure>
+</div>
+<p class="patch-help">Amber shows RGB difference between photo previews. Hatched cells have no comparison. Patch evidence is separate from the native whole-chair audit.</p>
+<div id="patchSummary"></div><div id="patchRows"></div>
+</section>
+</div></dialog>
 <noscript>This workspace needs JavaScript to calculate and display the fit.</noscript>
-<script>/* @include engine.js */</script><script>/* @include panels.js */</script><script>/* @include electro.js */</script><script>/* @include app.js */</script></body></html>
+<script>/* @include engine.js */</script><script>/* @include panels.js */</script><script>/* @include electro.js */</script><script>/* @include app.js */</script><script>/* @include patch-fit.js */</script><script>/* @include patch-ui.js */</script><section id="projectApp" aria-label="Fit Lab projects">
+ <header class="project-header">
+  <button id="projectHome" class="project-plain" aria-label="Back to projects" hidden>←</button>
+  <div class="project-logo" aria-hidden="true"><span></span></div>
+  <div class="project-brand"><strong>ProGen3D Fit Lab</strong><span id="projectTitle">Projects</span></div>
+  <button id="projectStudies" class="project-plain">Studies</button>
+ </header>
+ <main id="projectContent" class="project-content">
+  <section id="projectListScreen" class="project-page">
+   <div class="project-intro">
+    <h1>Your chair projects</h1>
+    <p>Compare chair photos with a fitted mesh, inspect image evidence and export the result.</p>
+   </div>
+   <div id="projectCards" class="project-cards"></div>
+   <div class="project-actions">
+    <button id="projectNew" class="project-primary">New chair project</button>
+    <button id="projectSample">Open sample</button>
+   </div>
+  </section>
+  <section id="projectEditorScreen" class="project-editor" hidden>
+   <nav class="project-steps" aria-label="Project workflow">
+    <button data-page="photos">Photos</button><button data-page="review">Review</button>
+    <button data-page="result">Result</button><button data-page="patch">Patches</button>
+   </nav>
+   <div id="projectPhotos" class="project-page">
+    <div class="project-section-head">
+     <div><h2>Project photos</h2><p>Include front, side and rear angles. Keep the seat, back and feet visible.</p></div>
+     <button id="projectAdd" class="project-primary">Add photos</button>
+     <input type="file" id="projectFiles" accept="image/*" multiple hidden>
+    </div>
+    <label class="project-field">Project name <input id="projectName" type="text" maxlength="70"></label>
+    <div id="projectGallery" class="project-gallery"></div>
+    <div class="project-actions"><button id="projectReview" class="project-primary">Review views</button></div>
+   </div>
+   <div id="projectWork" class="project-page project-work" hidden>
+    <div class="project-tools" id="projectViewTools">
+     <div class="project-segments" role="group" aria-label="Display mode">
+      <button data-view-mode="photo">Photo</button><button data-view-mode="mesh">Mesh</button><button data-view-mode="overlay">Overlay</button>
+     </div>
+     <div class="project-segments" id="projectMeshTools" role="group" aria-label="Mesh controls">
+      <label class="project-inline">Quality <select id="projectQuality"><option value="auto">Auto</option><option value="max">Maximum</option></select></label>
+      <button id="projectWire" aria-pressed="false">Wireframe</button>
+      <button id="projectResetView">Reset view</button>
+      <button id="projectZoomIn" aria-label="Zoom in">+</button><button id="projectZoomOut" aria-label="Zoom out">−</button>
+     </div>
+    </div>
+    <div id="projectCanvasGroup" class="project-viewport-grid">
+     <div id="projectStage" class="project-stage">
+      <div id="projectFrame" class="project-frame">
+       <img id="projectImage" alt=""><canvas id="projectGL" aria-label="Interactive chair mesh"></canvas>
+       <canvas id="projectMarks" tabindex="0" aria-label="Photo annotation. Arrow keys move, Enter marks a point."></canvas>
+      </div>
+      <p id="projectStageNote" class="project-stage-note" hidden></p>
+     </div>
+     <div id="projectAsidePhoto" class="project-stage project-side-photo" hidden><img id="projectSideImage" alt="Photo at the same camera angle"></div>
+    </div>
+    <div id="projectFilmstrip" class="project-strip" aria-label="Photo views"></div>
+    <div id="projectEvent" class="project-event" role="status" aria-live="polite"></div>
+    <section id="projectReviewTools" class="project-panel">
+     <div class="project-section-head">
+      <div><h2>Review view</h2><p id="projectReviewHint"></p></div>
+      <label class="project-inline">Role <select id="projectRole"><option value="fit">Fit</option><option value="holdout">Holdout</option></select></label>
+     </div>
+     <div id="projectPhotoTools" class="project-segments">
+      <button data-mark="outline">Outline</button><button data-mark="landmarks">Landmarks</button>
+      <button data-mark="occlusion">Occlusion</button><button id="projectUndoPoint">Undo point</button>
+     </div>
+     <div class="project-fields" id="projectLandmarkManual" hidden>
+      <label>Landmark <select id="projectLandmark"></select></label>
+     </div>
+     <details><summary>Camera and scale</summary>
+      <div class="project-fields">
+       <label>View preset <select id="projectPreset"></select></label>
+       <label>Yaw (°) <input id="projectYaw" type="number" min="-180" max="180" step="1"></label>
+       <label>Elevation (°) <input id="projectPitch" type="number" min="-15" max="80" step="1"></label>
+       <label>Distance (relative) <input id="projectDistance" type="number" min=".65" max="6" step=".05"></label>
+       <label>Camera target height <input id="projectTarget" type="number" min=".1" max="1.3" step=".01"></label>
+       <label>Shared vertical FOV (°) <input id="projectFov" type="number" min="20" max="75" step=".5"></label>
+       <label>Measured seat width (mm) <input id="projectScale" type="number" min="200" max="1600" step="1" placeholder="Optional"></label>
+      </div>
+      <label class="project-check"><input type="checkbox" id="projectRefine"> Refine Fit cameras near their supplied settings</label>
+     </details>
+     <details><summary>Chair dimensions</summary><div id="projectChairFields" class="project-fields"></div></details>
+     <button id="projectFit" class="project-primary">Fit chair</button>
+    </section>
+    <section id="projectResultTools" class="project-panel" hidden>
+     <div class="project-section-head">
+      <div><h2 id="projectResultTitle">Accepted result</h2><p id="projectResultText"></p></div>
+      <div class="project-actions"><button id="projectAccept" class="project-primary" hidden>Accept fit</button><button id="projectExportOpen" class="project-primary">Export</button></div>
+     </div>
+     <div class="project-actions" id="projectOverlayControls" hidden>
+      <label class="project-inline">Opacity <input type="range" id="projectOpacity" min="10" max="100" value="65"></label>
+      <label class="project-check"><input type="checkbox" id="projectResidual"> Silhouette mismatch</label>
+      <label class="project-check"><input type="checkbox" id="projectSplit"> Side by side</label>
+     </div>
+     <p class="project-micro" id="projectMaskLegend" hidden><span class="project-dot missing"></span> Missing <span class="project-dot extra"></span> Extra <span class="project-dot excluded"></span> Excluded</p>
+     <details id="projectEvidence"><summary>Fit details <span id="projectWarningCount"></span></summary>
+      <div class="project-segments" id="projectEvidenceTabs">
+       <button data-evidence="warnings">Warnings</button><button data-evidence="views">Views</button>
+       <button data-evidence="candidates">Candidates</button><button data-evidence="camera">Camera Model</button>
+       <button data-evidence="light">Light Model</button><button data-evidence="raw">Raw report</button>
+      </div>
+      <div id="projectEvidenceContent"></div>
+     </details>
+     <div class="project-actions"><button id="projectAudit">Run screen-array audit</button><button id="projectRefit">Review and refit</button></div>
+    </section>
+    <section id="projectPatchTools" class="project-panel" hidden>
+     <div class="project-section-head"><div><h2>Link a patch across photos</h2><p id="projectPatchHint"></p></div>
+      <button id="projectPatchReference">Use as reference</button></div>
+     <label class="project-inline">Surface <select id="projectFace"><option value="back-front">Backrest front</option><option value="seat-top">Seat top</option></select></label>
+     <label class="project-check"><input type="checkbox" id="projectPatchInclude"> This photo shows the selected face</label>
+     <div class="project-segments">
+      <button data-mark="anchors">Patch landmarks</button><button data-mark="patchOutline">Patch outline</button>
+      <button data-mark="patchOcclusion">Patch exclusion</button><button id="projectPatchUndo">Undo point</button>
+     </div>
+     <div class="project-actions"><button id="projectPatchCompare" class="project-primary">Compare patches</button><button id="projectTextureOpen">Texture</button></div>
+     <div id="projectPatchEvidence" hidden>
+      <div class="project-patch-crops">
+       <figure><canvas id="projectPatchReferenceImage" width="48" height="48"></canvas><figcaption>Reference</figcaption></figure>
+       <figure><canvas id="projectPatchCurrentImage" width="48" height="48"></canvas><figcaption>Selected photo</figcaption></figure>
+       <figure><canvas id="projectPatchResidual" width="48" height="48"></canvas><figcaption>Photo RGB residual</figcaption></figure>
+      </div>
+      <div id="projectPatchRows"></div>
+     </div>
+    </section>
+    <aside id="projectJob" class="project-panel project-job" role="status" hidden>
+      <strong id="projectJobText">Fitting chair</strong><progress id="projectProgress"></progress><button id="projectCancel">Cancel</button>
+    </aside>
+   </div>
+  </section>
+ </main>
+ <dialog id="projectTextureDialog" class="project-dialog" aria-labelledby="projectTextureTitle">
+  <div class="project-dialog-content">
+   <div class="project-section-head"><div><h2 id="projectTextureTitle">Patch texture</h2><p id="projectTextureState"></p></div><button data-close="projectTextureDialog">Close</button></div>
+   <div class="project-segments" id="projectTextureTabs">
+    <button data-texture="sources">Source photos</button><button data-texture="map">Extracted texture</button><button data-texture="validation">Validation</button>
+   </div>
+   <section id="projectTextureSources">
+    <div id="projectTextureSourceList"></div>
+    <div class="project-actions"><button id="projectExtract" class="project-primary">Extract texture</button><button id="projectTextureImport">Import texture</button></div>
+   </section>
+   <section id="projectTextureMap" hidden>
+    <div class="project-map"><canvas id="projectTextureCanvas" width="256" height="256" aria-label="Mapped patch texture with local axes"></canvas></div>
+    <div class="project-actions"><label class="project-check"><input type="checkbox" id="projectTextureCoverage"> Coverage map</label><span id="projectTextureOrigin"></span></div>
+    <div class="project-fields" id="projectTextureTransforms">
+     <label>Offset U <input id="projectTextureU" type="number" min="-4" max="4" step=".01"></label>
+     <label>Offset V <input id="projectTextureV" type="number" min="-4" max="4" step=".01"></label>
+     <label>Width <input id="projectTextureWidth" type="number" min=".03" max="8" step=".01"></label>
+     <label>Height <input id="projectTextureHeight" type="number" min=".03" max="8" step=".01"></label>
+     <label>Rotation (°) <input id="projectTextureAngle" type="number" step="1"></label>
+     <label>Edge mode <select id="projectTextureEdge"><option value="single">Single placement</option><option value="repeat">Repeat</option></select></label>
+    </div>
+    <div class="project-actions">
+     <label class="project-check"><input type="checkbox" id="projectAspect"> Lock aspect ratio</label>
+     <button id="projectTextureUndo">Undo</button><button id="projectTextureReset">Reset</button>
+     <button id="projectTextureAccept" class="project-primary">Accept texture</button>
+     <button id="projectTextureUnlock" hidden>Unlock texture</button>
+    </div>
+   </section>
+   <section id="projectTextureValidation" hidden>
+    <p>Fixed albedo and texture use the same covered patch pixels. Reserve a Holdout showing this face.</p>
+    <div id="projectValidationRows"></div>
+    <label class="project-check"><input type="checkbox" id="projectScoreTexture"> Use texture for scoring if holdout error improves</label>
+    <button id="projectValidateTexture" class="project-primary">Validate in screen-array</button>
+   </section>
+   <p id="projectTextureStatus" role="status"></p>
+  </div>
+ </dialog>
+ <dialog id="projectExportDialog" class="project-dialog" aria-labelledby="projectExportTitle">
+  <div class="project-dialog-content"><div class="project-section-head"><h2 id="projectExportTitle">Export accepted revision</h2><button data-close="projectExportDialog">Close</button></div>
+   <p id="projectExportSummary"></p>
+   <div id="projectExportItems" class="project-export-items"></div>
+  </div>
+ </dialog>
+ <p id="projectStatus" class="project-status" role="status" hidden></p>
+</section>
+
+<script id="projectWorkerSource" type="text/plain">/* @include chair-model.js */
+self.onmessage = ({data}) => {
+  try {
+    const result = self.FitLabChair.fit(data, (done,total) => postMessage({done,total}));
+    postMessage({result});
+  } catch (error) {
+    postMessage({error:error.message});
+  }
+};
+</script>
+<script>/* @include chair-model.js */</script>
+<script>/* @include project-store.js */</script>
+<script>/* @include project-texture.js */</script>
+<script>/* @include viewer-bundle.js */</script>
+<script>/* @include project-ui.js */</script>
+</body></html>

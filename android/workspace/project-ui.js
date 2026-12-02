@@ -1,0 +1,1418 @@
+(() => {
+  'use strict';
+  const $=id=>document.getElementById(id),app=$('projectApp'),chair=window.FitLabChair,store=window.FitLabStore;
+  const session={project:null,items:[],page:'projects',view:null,mode:'photo',marker:'outline',cursor:null,evidence:'warnings',textureTab:'sources'};
+  const images=new Map(), jobs={worker:null,audit:null,extraction:null};
+  let viewer=null,meshKey='',drawCounter=0,openImport=null,noticeTimer=0,comparison=null,pendingTextureUndo=null;
+  const names=['Front','Front left','Left','Rear left','Rear','Front right'];
+  const defaultOrbit=index=>({yaw:chair.presetYaw[index%6],pitch:14,distance:1.72,target:.46});
+  const transformDefault=()=>({u:0,v:0,width:1,height:1,angle:0,repeat:false});
+  const fieldNames={width:'Seat width',depth:'Seat depth',seatHeight:'Seat height',thickness:'Seat thickness',
+    backWidth:'Back width',backHeight:'Back height',backTilt:'Back tilt (°)',legWidth:'Leg width',
+    insetX:'Leg inset X',insetZ:'Leg inset Z',rake:'Leg rake',taper:'Foot taper'};
+  const e=(tag,content,klass)=>{
+    const element=document.createElement(tag);
+    if(content!=null)element.textContent=content;
+    if(klass)element.className=klass;
+    return element;
+  };
+  function button(label,action,klass){
+    const node=e('button',label,klass);node.type='button';node.onclick=action;return node;
+  }
+  const hidden=(id,condition)=>$(id).hidden=Boolean(condition);
+  const viewPhoto=()=>session.project?.views.find(view=>view.id===session.view);
+  const patchView=photo=>session.project.patch.views[photo.id]||
+    (session.project.patch.views[photo.id]={anchors:[],outline:[],occlusion:[],included:false});
+  const units=p=>p.scaleMM?'metres':'relative units';
+  const modelScale=(p,params=p.params)=>p.scaleMM?p.scaleMM/1000/params.width:1;
+  const modelLength=(p,param)=>chair.geometry(param,modelScale(p,param));
+  const acceptedMesh=()=>{
+    const p=session.project,r=p.accepted,mesh=chair.geometry(r.params,r.scale);
+    mesh.backTilt=r.params.backTilt;
+    return mesh;
+  };
+  const currentGeometry=()=>{
+    const p=session.project,mesh=modelLength(p,p.params);
+    mesh.backTilt=p.params.backTilt;return mesh;
+  };
+  const format=(value,digits=3)=>Number.isFinite(value)?value.toFixed(digits):'Unavailable';
+  const percent=value=>Number.isFinite(value)?(value*100).toFixed(1)+'%':'Unavailable';
+  const roleText=role=>role==='holdout'?'Holdout':'Fit';
+  const stale=p=>p.accepted&&p.accepted.inputRevision!==p.inputRevision;
+  function notify(text){
+    const node=$('projectStatus');node.textContent=text;node.hidden=false;
+    clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>node.hidden=true,4900);
+  }
+  function event(message,amber=false){
+    const arrow=e('span','➜',amber?'arrow amber':'arrow');arrow.setAttribute('aria-hidden','true');
+    $('projectEvent').replaceChildren(arrow,document.createTextNode(message));
+  }
+  function loadImage(url){
+    if(!images.has(url)){
+      const image=new Image();
+      image.src=url;
+      const ready=image.decode().then(()=>image).catch(error=>{images.delete(url);throw error;});
+      images.set(url,ready);
+    }
+    return images.get(url);
+  }
+  function imageNode(view){
+    const img=e('img');img.alt=view.name;img.src=view.url;return img;
+  }
+  function remember(project=session.project){
+    if(!project)return Promise.resolve(false);
+    project.updated=Date.now();
+    return store.put(project).then(()=>true).catch(()=>{
+      notify('Project storage is unavailable or full. This edit was not saved.');
+      return false;
+    });
+  }
+  function changed(){
+    session.project.inputRevision++;
+    if(jobs.worker||jobs.audit||jobs.extraction)cancelJob('Input changed. The previous accepted result is kept.');
+    remember();
+  }
+  function photoItem(entry,index,extra={}){
+    return {id:crypto.randomUUID(),name:entry.name||names[index%6],url:entry.url,
+      originalHash:entry.originalHash||null,originalBytes:entry.originalBytes||null,
+      orientation:entry.orientation||1,sourceWidth:entry.sourceWidth||null,sourceHeight:entry.sourceHeight||null,
+      previewWidth:entry.previewWidth||null,previewHeight:entry.previewHeight||null,
+      role:'fit',orbit:defaultOrbit(index),outline:[],occlusion:[],landmarks:[],...extra};
+  }
+  function createProject(name='Untitled chair'){
+    return {id:crypto.randomUUID(),schema:1,name,updated:Date.now(),inputRevision:0,fov:40,scaleMM:null,
+      refine:false,params:chair.parameters(),views:[],accepted:null,
+      patch:{id:crypto.randomUUID(),face:'back-front',referenceId:null,views:{},fit:null,texture:null,locked:false,transform:transformDefault()}};
+  }
+  function closeViewer(){
+    viewer?.dispose();viewer=null;meshKey='';drawCounter++;
+  }
+  async function loadProjects(){
+    try{session.items=(await store.list()).sort((a,b)=>b.updated-a.updated);}
+    catch{session.items=[];notify('Saved projects are unavailable.');}
+    renderProjects();
+  }
+  function renderProjects(){
+    $('projectTitle').textContent='Projects';hidden('projectHome',true);
+    hidden('projectListScreen',false);hidden('projectEditorScreen',true);
+    const cards=$('projectCards');cards.replaceChildren();
+    if(!session.items.length){cards.append(e('p','Start a new project or open the bundled sample.','project-micro'));return;}
+    for(const project of session.items){
+      const card=e('article',null,'project-card'),thumbnail=project.views[0];
+      if(thumbnail)card.append(imageNode(thumbnail));
+      card.append(e('h2',project.name),e('p',project.views.length+' photos · '+(
+        project.accepted?(stale(project)?'Inputs changed':'Revision '+project.accepted.number):'Draft')));
+      const actions=e('div',null,'project-actions');
+      actions.append(button('Open',()=>openProject(project)),button('Delete',async()=>{
+        if(!confirm('Delete '+project.name+' from this device?'))return;
+        try{await store.remove(project.id);await loadProjects();}catch{notify('Project could not be deleted.');}
+      }));
+      card.append(actions);cards.append(card);
+    }
+  }
+  function openProject(project){
+    closeViewer();images.clear();comparison=null;
+    session.project=project;session.view=project.views[0]?.id??null;session.evidence='warnings';
+    showPage(project.accepted?'result':'photos');
+  }
+  function showPage(page){
+    if(!session.project)return;
+    session.page=page;
+    session.mode=page==='result'?'mesh':page==='review'?'overlay':'photo';
+    session.marker=page==='patch'?'anchors':'outline';session.cursor=null;
+    hidden('projectListScreen',true);hidden('projectEditorScreen',false);hidden('projectHome',false);
+    hidden('projectPhotos',page!=='photos');hidden('projectWork',page==='photos');
+    hidden('projectReviewTools',page!=='review');hidden('projectResultTools',page!=='result');hidden('projectPatchTools',page!=='patch');
+    hidden('projectViewTools',page==='patch');
+    for(const node of app.querySelectorAll('[data-page]'))node.setAttribute('aria-pressed',String(node.dataset.page===page));
+    const p=session.project;
+    $('projectTitle').textContent=p.name;
+    $('projectContent').scrollTop=0;
+    if(page==='photos'){closeViewer();renderGallery();}
+    else renderWork();
+  }
+  function renderGallery(){
+    const p=session.project;
+    $('projectName').value=p.name;
+    $('projectAdd').disabled=p.views.length>=8||Boolean(openImport);
+    $('projectReview').disabled=!p.views.length;
+    const cards=$('projectGallery');
+    cards.replaceChildren();
+    for(const [index,view] of p.views.entries()){
+      const card=e('article',null,'project-card');
+      card.append(imageNode(view),e('strong',view.name),e('p',roleText(view.role)+(view.originalHash?' · Original retained':' · Preview source')));
+      const actions=e('div',null,'project-actions');
+      const review=button('Review',()=>{session.view=view.id;showPage('review');});
+      const up=button('↑',()=>{p.views.splice(index,1);p.views.splice(index-1,0,view);remember();renderGallery();});
+      up.setAttribute('aria-label','Move '+view.name+' earlier');up.disabled=index===0;
+      actions.append(review,up,button('Remove',()=>{
+        p.views=p.views.filter(item=>item.id!==view.id);
+        if(session.view===view.id)session.view=p.views[0]?.id??null;
+        invalidatePatch(view.id,true);changed();renderGallery();
+      }));
+      card.append(actions);cards.append(card);
+    }
+  }
+  function invalidatePatch(id,remove=false){
+    const patch=session.project.patch;
+    if(remove){delete patch.views[id];if(patch.referenceId===id)patch.referenceId=null;}
+    patch.fit=null;comparison=null;
+    if(patch.texture&&!patch.texture.imported){patch.texture=null;patch.locked=false;patch.acceptedTransform=null;}
+  }
+  function addPhoto(entry,importer){
+    const p=importer.project;
+    if(p.views.length>=8){importer.skipped++;return;}
+    p.views.push(photoItem(entry,p.views.length));
+    session.view??=p.views[0].id;
+    importer.added++;
+  }
+  window.FitLabProjectPhoto=entry=>{
+    if(openImport?.kind==='photos')addPhoto(entry,openImport);
+    else if(openImport?.kind==='texture'&&!openImport.entry)openImport.entry=entry;
+  };
+  window.FitLabProjectImportDone=async (message,failed)=>{
+    const importer=openImport;openImport=null;
+    if(!importer||session.project!==importer.project)return;
+    const skipped=(failed||0)+importer.skipped;
+    if(importer.kind==='photos'){
+      if(importer.added)changed();
+      renderGallery();
+      notify(message||importer.added+' photos added'+(skipped?' · '+skipped+' skipped':''));
+    }else{
+      if(!importer.entry){
+        const text=message||'Could not import the texture.';
+        $('projectTextureStatus').textContent=text;return;
+      }
+      try{
+        const image=await loadImage(importer.entry.url),texture=FitLabTexture.importTexture(image);
+        if(session.project!==importer.project)return;
+        Object.assign(texture,{originalHash:importer.entry.originalHash||null,originalName:importer.entry.name});
+        setNewTexture(texture);
+      }catch{$('projectTextureStatus').textContent='Could not decode the texture.';}
+    }
+  };
+  function startImport(kind){
+    if(openImport)return;
+    openImport={kind,project:session.project,added:0,skipped:0,entry:null};
+    if(window.FitLabPatchPhotos?.pickProject){
+      if(!window.FitLabPatchPhotos.pickProject())window.FitLabProjectImportDone('Picker already open.',0);
+    }else{
+      const field=$('projectFiles');field.multiple=kind==='photos';
+      // Open the chooser while the user activation is still current.
+      if(kind==='texture')$('projectTextureDialog').append(field);
+      field.click();
+    }
+    if(kind==='photos')renderGallery();
+  }
+  $('projectFiles').addEventListener('cancel',()=>window.FitLabProjectImportDone('Photo selection cancelled.',0));
+  $('projectFiles').onchange=async eventObject=>{
+    const items=Array.from(eventObject.target.files),importer=openImport;
+    eventObject.target.value='';
+    if(!importer)return;
+    let failed=0;
+    for(const file of items.slice(0,importer.kind==='photos'?8:1)){
+      if(openImport!==importer)break;
+      if(file.size>40_000_000){failed++;continue;}
+      const objectURL=URL.createObjectURL(file);
+      try{
+        const image=new Image();image.src=objectURL;await image.decode();
+        const canvas=document.createElement('canvas'),ratio=Math.min(1,1200/Math.max(image.naturalHeight,image.naturalWidth));
+        canvas.width=Math.round(image.naturalWidth*ratio);canvas.height=Math.round(image.naturalHeight*ratio);
+        const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,canvas.width,canvas.height);
+        window.FitLabProjectPhoto({name:file.name,url:canvas.toDataURL('image/jpeg',.86),sourceWidth:image.naturalWidth,sourceHeight:image.naturalHeight,
+          previewWidth:canvas.width,previewHeight:canvas.height});
+      }catch{failed++;}finally{URL.revokeObjectURL(objectURL);}
+    }
+    await window.FitLabProjectImportDone('',failed+Math.max(0,items.length-(importer.kind==='photos'?8:1)));
+  };
+  function setJob(text,total=null){
+    $('projectJobText').textContent=text;hidden('projectJob',false);
+    const progress=$('projectProgress');
+    if(total){progress.max=total;progress.value=0;}else progress.removeAttribute('value');
+  }
+  function cancelJob(reason='Cancelled. The previous accepted result is kept.'){
+    jobs.worker?.terminate();jobs.worker=null;
+    jobs.audit=null;
+    if(jobs.extraction)jobs.extraction.cancelled=true;
+    jobs.extraction=null;
+    hidden('projectJob',true);notify(reason);
+    hidden('projectValidateTexture',false);
+  }
+  async function toProjects(){
+    if(jobs.worker||jobs.audit||jobs.extraction)cancelJob();
+    session.project=null;session.page='projects';session.view=null;comparison=null;
+    closeViewer();images.clear();await loadProjects();
+  }
+  function poseFor(view,accepted=false){
+    const p=session.project;
+    if(accepted&&p.accepted.poses[view.id])return p.accepted.poses[view.id];
+    return chair.cameraFromOrbit(view.orbit,modelScale(p));
+  }
+  function previewFixture(){
+    const p=createProject('Oak dining chair · sample');
+    const truth={...chair.defaults,width:.54,depth:.51,seatHeight:.48,backWidth:.47,backHeight:.44,legWidth:.05,rake:.038};
+    const mesh=chair.geometry(truth),fov=40;
+    for(const [index,label] of ['Front','Front left','Side','Front right holdout','Rear holdout'].entries()){
+      const orbit={...defaultOrbit(index),yaw:[0,-44,-87,35,151][index]},camera=chair.cameraFromOrbit(orbit);
+      const w=256,h=300,{ids,normals}=chair.raster(mesh,camera,fov,w,h,true);
+      const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+      const ctx=canvas.getContext('2d'),image=ctx.createImageData(w,h);
+      for(let i=0;i<ids.length;i++){
+        const x=i%w,y=Math.floor(i/w),base=i*4;
+        const cos=Math.max(0,normals[i*3]*-.32+normals[i*3+1]*.59+normals[i*3+2]*.72);
+        const grain=(Math.sin(x*.51+Math.sin(y*.058)*3)+Math.cos(x*.16))*4;
+        const value=.55+.45*cos;
+        const colour=ids[i]?[(196+grain)*value,(136+grain)*value,(86+grain)*value]
+          :[211-y*.13,224-y*.12,235-y*.11];
+        image.data.set([...colour,255],base);
+      }
+      ctx.putImageData(image,0,0);
+      const photoURL=canvas.toDataURL('image/jpeg',.86);
+      for(let i=0;i<ids.length;i++){const v=ids[i]?255:0;image.data.set([v,v,v,255],i*4);}
+      ctx.putImageData(image,0,0);
+      p.views.push(photoItem({name:label,url:photoURL},index,{
+        orbit,role:index>=3?'holdout':'fit',fixtureMask:canvas.toDataURL('image/png'),
+        sourceWidth:w,sourceHeight:h,previewWidth:w,previewHeight:h,origin:'generated'
+      }));
+    }
+    // Project one physical backrest region into two fit photos and a separate
+    // same-face holdout. These annotations exercise the texture workflow.
+    mesh.backTilt=truth.backTilt;
+    const frame=FitLabTexture.placement(mesh,{face:'back-front',texture:{png:''},transform:transformDefault()},1,null);
+    for(const index of [0,1,3]){
+      const view=p.views[index],project=chair.makeProjector(chair.cameraFromOrbit(view.orbit),fov,256,300);
+      const corners=[[-.3,-.3],[.3,-.3],[.3,.3],[-.3,.3]].map(([u,v])=>{
+        const point=frame.origin.map((value,axis)=>value+u*frame.patch_width*frame.axis_u[axis]
+          +v*frame.patch_height*frame.axis_v[axis]);
+        const pixel=project(point);
+        return {x:pixel.x/256,y:pixel.y/300};
+      });
+      p.patch.views[view.id]={anchors:corners,outline:corners.map(point=>({...point})),occlusion:[],included:true};
+    }
+    p.patch.referenceId=p.views[0].id;
+    p.measuredFixture={params:truth,fov};
+    return p;
+  }
+  $('projectHome').onclick=toProjects;
+  $('projectStudies').onclick=()=>{
+    closeViewer();app.hidden=true;$('projectReturn').hidden=false;
+  };
+  $('projectReturn').onclick=()=>{
+    app.hidden=false;$('projectReturn').hidden=true;
+    if(session.project&&session.page!=='photos')renderWork();
+  };
+  $('projectAdd').onclick=()=>startImport('photos');
+  $('projectTextureImport').onclick=()=>startImport('texture');
+  $('projectNew').onclick=()=>{const project=createProject();openProject(project);remember();};
+  $('projectSample').onclick=()=>{const project=previewFixture();openProject(project);remember();};
+  $('projectName').onchange=eventObject=>{
+    const value=eventObject.target.value.trim();
+    if(value)session.project.name=value;
+    $('projectTitle').textContent=session.project.name;
+    eventObject.target.value=session.project.name;remember();
+  };
+  $('projectReview').onclick=()=>showPage('review');
+  $('projectRefit').onclick=()=>showPage('review');
+  for(const node of app.querySelectorAll('[data-page]'))node.onclick=()=>showPage(node.dataset.page);
+  for(const node of app.querySelectorAll('[data-close]'))node.onclick=()=>$(node.dataset.close).close();
+  $('projectCancel').onclick=()=>cancelJob();
+  function displayedResult(p=session.project){
+    return p.candidate?.inputRevision===p.inputRevision?p.candidate:p.accepted;
+  }
+  function fitScale(p,params){return p.scaleMM?p.scaleMM/1000/params.width:1;}
+  function selectedModel(){
+    if(session.page!=='result')return {mesh:currentGeometry(),scale:modelScale(session.project),fov:session.project.fov,result:null};
+    const result=displayedResult();
+    if(!result)return {mesh:currentGeometry(),scale:modelScale(session.project),fov:session.project.fov,result:null};
+    const mesh=chair.geometry(result.params,result.scale);mesh.backTilt=result.params.backTilt;
+    return {mesh,scale:result.scale,fov:result.fov,result};
+  }
+  function currentViews(){
+    const result=session.page==='result'?displayedResult():null;
+    return result?.views??session.project.views;
+  }
+  function activeView(){
+    return currentViews().find(view=>view.id===session.view)||currentViews()[0];
+  }
+  function currentPatchState(photo){
+    return patchView(photo);
+  }
+  function renderWork(){
+    const p=session.project,view=activeView(),result=displayedResult();
+    if(view)session.view=view.id;
+    const editing=session.page==='review'||session.page==='patch';
+    const noPhoto=!view;
+    const buttons=$('projectFilmstrip');buttons.replaceChildren();
+    for(const entry of currentViews()){
+      const select=button(null,()=>{
+        session.view=entry.id;session.cursor=null;renderWork();
+        event(entry.name+' · '+roleText(entry.role));
+      });
+      select.setAttribute('aria-pressed',String(entry===view));
+      select.append(imageNode(entry),e('span',entry.name),e('small',roleText(entry.role)));
+      buttons.append(select);
+    }
+    for(const node of app.querySelectorAll('[data-view-mode]')){
+      node.setAttribute('aria-pressed',String(node.dataset.viewMode===session.mode));
+      node.disabled=node.dataset.viewMode==='photo'&&!view;
+    }
+    hidden('projectMeshTools',session.mode==='photo');
+    hidden('projectOverlayControls',session.mode!=='overlay');
+    hidden('projectMaskLegend',session.mode!=='overlay'||!$('projectResidual').checked);
+    $('projectMarks').tabIndex=editing?0:-1;
+    $('projectMarks').style.pointerEvents=editing?'auto':'none';
+    if(session.page==='review'){
+      $('projectReviewHint').textContent=noPhoto?'Add photos to start.':view.fixtureMask&&!view.outline.length
+        ?'Sample includes a known mask. Select Outline to replace it.'
+        :'Trace the full chair perimeter. Mark occlusions separately.';
+      $('projectRole').disabled=noPhoto;
+      $('projectFit').disabled=p.views.filter(photo=>photo.role==='fit').length<2;
+      if(view){
+        $('projectRole').value=view.role;
+        for(const [id,key] of [['projectYaw','yaw'],['projectPitch','pitch'],['projectDistance','distance'],['projectTarget','target']]){
+          $(id).value=view.orbit[key];
+        }
+      }
+      $('projectFov').value=p.fov;$('projectScale').value=p.scaleMM??'';$('projectRefine').checked=p.refine;
+      for(const input of $('projectChairFields').querySelectorAll('input'))input.value=p.params[input.dataset.parameter];
+    }
+    if(session.page==='patch'){
+      const annotation=view?currentPatchState(view):null;
+      $('projectFace').value=p.patch.face;
+      $('projectPatchInclude').checked=annotation?.included??false;
+      $('projectPatchInclude').disabled=noPhoto;
+      $('projectPatchReference').disabled=noPhoto||view.role!=='fit'||!annotation?.included;
+      $('projectPatchHint').textContent=annotation
+        ?session.marker==='anchors'?'Mark the same four points in order around the patch. '+annotation.anchors.length+' of 4.'
+          :session.marker==='patchOcclusion'?'Trace the area to exclude from this face.':'Trace the visible patch separately in each photo.'
+        :'Add photos of the same face first.';
+      $('projectPatchCompare').disabled=noPhoto;
+      renderPatchComparison();
+    }
+    for(const node of app.querySelectorAll('[data-mark]'))node.setAttribute('aria-pressed',String(node.dataset.mark===session.marker));
+    hidden('projectLandmarkManual',session.page!=='review'||session.marker!=='landmarks');
+    if(session.page==='result'){
+      const candidate=result&&result===p.candidate;
+      $('projectResultTitle').textContent=candidate?'Fit candidate':p.accepted?'Accepted revision '+p.accepted.number:'Chair preview';
+      $('projectResultText').textContent=candidate?'Review this geometry before accepting.'
+        :p.accepted?(stale(p)?'Inputs changed. Showing the previously accepted fit.':p.accepted.units):'Fit the chair from at least two traced photos.';
+      hidden('projectAccept',!candidate);
+      $('projectExportOpen').disabled=!p.accepted;
+      $('projectAudit').disabled=!p.accepted||Boolean(jobs.audit);
+      renderEvidence();
+    }
+    renderStage();
+  }
+  function frameSize(photoMode,view,image){
+    const stage=$('projectStage');
+    const w=stage.clientWidth,h=stage.clientHeight;
+    const aspect=photoMode&&view&&image?image.naturalWidth/image.naturalHeight:w/(h||1);
+    if(!w||!h)return {w:0,h:0};
+    return {w:Math.min(w,h*aspect),h:Math.min(h,w/aspect)};
+  }
+  function rasterForView(view,image,width,height){
+    let target=null;
+    if(view.outline.length>=3)target=chair.mask(view.outline,width,height);
+    if(view.outline.length>0&&view.outline.length<3)return Promise.resolve({target:null,excluded:null});
+    const excluded=view.occlusion.length>=3?chair.mask(view.occlusion,width,height):null;
+    if(target||!view.fixtureMask)return Promise.resolve({target,excluded});
+    return loadImage(view.fixtureMask).then(maskImage=>{
+      const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      ctx.imageSmoothingEnabled=false;ctx.drawImage(maskImage,0,0,width,height);
+      const data=ctx.getImageData(0,0,width,height).data;
+      return {target:Uint8Array.from({length:width*height},(_,i)=>data[i*4]>=128?1:0),excluded};
+    });
+  }
+  function resultPose(view,model){
+    return model.result?.poses[view.id]||chair.cameraFromOrbit(view.orbit,model.scale);
+  }
+  function textureReference(p,result,patch=p.patch){
+    const view=result.views.find(item=>item.id===patch.referenceId);
+    const annotation=view&&patch.views[view.id];
+    return view&&annotation?{anchors:annotation.anchors,width:view.previewWidth||view.sourceWidth||1,
+      height:view.previewHeight||view.sourceHeight||1,camera:result.poses[view.id],fov:result.fov}:null;
+  }
+  async function renderStage(){
+    if(app.hidden||$('projectWork').hidden||!session.project)return;
+    const ticket=++drawCounter,view=activeView(),wantsPhoto=session.mode!=='mesh',model=selectedModel();
+    let image=null;
+    if(view)try{image=await loadImage(view.url);}catch{/* Display the model when the image is unavailable. */}
+    if(drawCounter!==ticket)return;
+    const stage=$('projectStage'),canvas=$('projectGL'),frame=$('projectFrame');
+    const showImage=wantsPhoto&&Boolean(image);
+    hidden('projectImage',!showImage);
+    if(showImage&&$('projectImage').src!==view.url)$('projectImage').src=view.url;
+    let split=Boolean(view&&image&&session.page==='result'&&$('projectSplit').checked&&$('projectCanvasGroup').clientWidth>=740&&session.mode==='overlay');
+    hidden('projectAsidePhoto',!split);
+    if(split&&$('projectSideImage').src!==view.url)$('projectSideImage').src=view.url;
+    const {w,h}=frameSize(showImage,view,image);
+    frame.style.width=w+'px';frame.style.height=h+'px';
+    hidden('projectStageNote',true);
+    if(!w||!h)return;
+    const wantsModel=session.mode!=='photo';
+    hidden('projectGL',!wantsModel);
+    const isOverlay=session.mode==='overlay'&&Boolean(image);
+    if(wantsModel){
+      try{
+        if(!viewer)viewer=FitLabViewer.create(canvas,message=>{
+          $('projectStageNote').textContent=message;hidden('projectStageNote',!message);
+        });
+        const p=session.project;
+        const patch=model.result?.patch??p.patch;
+        const textured=session.mode==='mesh'&&patch.texture&&patch.locked;
+        let placement=null;
+        if(textured){
+          try{
+            placement=FitLabTexture.placement(model.mesh,
+              {...patch,transform:patch.acceptedTransform||patch.transform},model.scale,
+              model.result?textureReference(p,model.result,patch):null);
+            placement.image=await loadImage(patch.texture.png);
+          }catch{placement=null;}
+        }
+        if(drawCounter!==ticket)return;
+        const key=[p.id,p.inputRevision,model.result?.id,session.mode,view?.id,$('projectQuality').value,
+          $('projectWire').getAttribute('aria-pressed'),$('projectOpacity').value,
+          textured?JSON.stringify(patch.acceptedTransform):''].join('|');
+        if(meshKey!==key){
+          const angle=view?resultPose(view,model):chair.cameraFromOrbit({yaw:32,pitch:17,distance:1.76,target:.45},model.scale);
+          viewer.setModel(model.mesh,{camera:angle,fov:model.fov,scale:model.scale,
+            mode:isOverlay?'overlay':'mesh',opacity:Number($('projectOpacity').value)/100,
+            wireframe:$('projectWire').getAttribute('aria-pressed')==='true',
+            quality:$('projectQuality').value,placement});
+          meshKey=key;
+        }
+      }catch(error){
+        hidden('projectGL',true);
+        $('projectStageNote').textContent='WebGL 2 is unavailable. Photo, contour evidence and exports are still available.';
+        hidden('projectStageNote',false);
+      }
+    }
+    if(drawCounter!==ticket)return;
+    hidden('projectMarks',!showImage);
+    if(showImage)await drawMarks(view,image,w,h,model,isOverlay,ticket);
+    if(!showImage&&!wantsModel){$('projectStageNote').textContent='Add project photos to start.';hidden('projectStageNote',false);}
+  }
+  async function drawMarks(view,image,w,h,model,isOverlay,ticket){
+    const canvas=$('projectMarks'),ratio=Math.min(2,devicePixelRatio||1);
+    canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+    const ctx=canvas.getContext('2d');ctx.scale(ratio,ratio);
+    function polygon(points,stroke,fill,dashes=[]){
+      if(!points?.length)return;
+      ctx.beginPath();ctx.moveTo(points[0].x*w,points[0].y*h);
+      for(const p of points.slice(1))ctx.lineTo(p.x*w,p.y*h);
+      if(points.length>=3)ctx.closePath();
+      if(fill&&points.length>=3){ctx.fillStyle=fill;ctx.fill();}
+      ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.setLineDash(dashes);ctx.stroke();ctx.setLineDash([]);
+    }
+    function marker(x,y,text,colour='#075a78'){
+      ctx.fillStyle=colour;ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#fff';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,x,y);
+    }
+    if(session.page==='patch'){
+      const p=currentPatchState(view);
+      polygon(p.anchors,'#41e8f2',null,[5,4]);polygon(p.outline,'#67e2a5','#36b98225');polygon(p.occlusion,'#fcb952','#fcb95261');
+      p.anchors.forEach((point,i)=>marker(point.x*w,point.y*h,'ABCD'[i]));
+      const selection=comparison?.footprint, aligned=comparison?.aligned.get(view.id);
+      if(selection&&aligned)polygon(selection.points.map(point=>aligned.project(point.x,point.y)),'#ffef81',null,[4,4]);
+    }else if(session.page==='review'){
+      polygon(view.outline,'#44e6f2','#23bac51c');
+      polygon(view.occlusion,'#fcb952','#fcb95261',[3,4]);
+      const points=chair.landmarks(model.mesh);
+      const project=chair.makeProjector(resultPose(view,model),model.fov,w,h);
+      for(const [i,mark] of view.landmarks.entries()){
+        const x=mark.x*w,y=mark.y*h,p=project(points[mark.key]);
+        marker(x,y,String(i+1));
+        if(p.depth>0){
+          ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(p.x,p.y);
+          ctx.strokeStyle='#ffb857';ctx.lineWidth=1.5;ctx.stroke();
+          marker(p.x,p.y,'+','#805216');
+        }
+      }
+    }
+    if(session.cursor&&(session.page==='review'||session.page==='patch')){
+      ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(session.cursor.x*w-5,session.cursor.y*h-5,10,10);
+    }
+    if(!isOverlay||!$('projectResidual').checked)return;
+    const rw=192,rh=Math.max(32,Math.round(rw*h/w));
+    const {target,excluded}=await rasterForView(view,image,rw,rh);
+    if(drawCounter!==ticket||!target)return;
+    const ids=chair.raster(model.mesh,resultPose(view,model),model.fov,rw,rh).ids;
+    const layer=document.createElement('canvas');layer.width=rw;layer.height=rh;
+    const c=layer.getContext('2d'),out=c.createImageData(rw,rh);
+    for(let i=0;i<ids.length;i++){
+      const stripe=((i%rw+Math.floor(i/rw))%7)<3;
+      const colour=excluded?.[i]?(stripe?[232,212,250,130]:null)
+        :target[i]&&!ids[i]?[64,220,238,150]:ids[i]&&!target[i]?(stripe?[255,172,70,172]:null):null;
+      if(colour)out.data.set(colour,i*4);
+    }
+    c.putImageData(out,0,0);ctx.imageSmoothingEnabled=false;ctx.drawImage(layer,0,0,w,h);
+  }
+  function addMark(point){
+    const photo=viewPhoto();
+    if(!photo||(session.page!=='review'&&session.page!=='patch'))return;
+    if(session.page==='patch'){
+      const annotation=patchView(photo),key={anchors:'anchors',patchOutline:'outline',patchOcclusion:'occlusion'}[session.marker];
+      const list=annotation[key];
+      if(list.length>=(key==='anchors'?4:128)){notify(key==='anchors'?'Use Undo point to replace a landmark.':'Point limit reached.');return;}
+      list.push(point);annotation.included=true;
+      if(!session.project.patch.referenceId&&photo.role==='fit')session.project.patch.referenceId=photo.id;
+      invalidatePatch(photo.id);
+      event(key==='anchors'?'Landmark '+'ABCD'[list.length-1]+' marked.':'Patch mask point added.');
+    }else if(session.marker==='landmarks'){
+      const key=$('projectLandmark').value;
+      photo.landmarks=photo.landmarks.filter(mark=>mark.key!==key).concat({...point,key});
+      event(key+' marked.');
+    }else{
+      const list=photo[session.marker];
+      if(list.length>=128){notify('Point limit reached.');return;}
+      list.push(point);
+    }
+    changed();renderWork();
+  }
+  function undoPoint(){
+    const photo=viewPhoto();
+    if(!photo)return;
+    if(session.page==='patch'){
+      const annotation=patchView(photo),key={anchors:'anchors',patchOutline:'outline',patchOcclusion:'occlusion'}[session.marker];
+      annotation[key].pop();invalidatePatch(photo.id);
+    }else photo[session.marker].pop();
+    changed();renderWork();
+  }
+  $('projectMarks').onclick=eventObject=>{
+    const rect=$('projectMarks').getBoundingClientRect();
+    if(rect.width&&rect.height)addMark({x:(eventObject.clientX-rect.left)/rect.width,y:(eventObject.clientY-rect.top)/rect.height});
+  };
+  $('projectMarks').onkeydown=eventObject=>{
+    const moves={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    if(eventObject.key==='Enter'){eventObject.preventDefault();addMark(session.cursor||{x:.5,y:.5});return;}
+    const move=moves[eventObject.key];if(!move)return;
+    eventObject.preventDefault();
+    const last=session.cursor||{x:.5,y:.5},step=eventObject.shiftKey?.05:.01,clamp=x=>Math.max(0,Math.min(1,x));
+    session.cursor={x:clamp(last.x+step*move[0]),y:clamp(last.y+step*move[1])};renderStage();
+  };
+  $('projectUndoPoint').onclick=$('projectPatchUndo').onclick=undoPoint;
+  for(const node of app.querySelectorAll('[data-mark]'))node.onclick=()=>{session.marker=node.dataset.mark;renderWork();};
+  for(const node of app.querySelectorAll('[data-view-mode]'))node.onclick=()=>{session.mode=node.dataset.viewMode;renderWork();};
+  $('projectResetView').onclick=()=>{meshKey='';renderStage();};
+  $('projectZoomIn').onclick=()=>viewer?.zoom(.84);
+  $('projectZoomOut').onclick=()=>viewer?.zoom(1.18);
+  $('projectWire').onclick=()=>{
+    const button=$('projectWire');button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));renderStage();
+  };
+  $('projectQuality').onchange=()=>renderStage();
+  $('projectOpacity').oninput=()=>renderStage();
+  $('projectSplit').onchange=$('projectResidual').onchange=renderWork;
+  new ResizeObserver(()=>{if(session.project&&session.page!=='photos')renderStage();}).observe($('projectStage'));
+  const option=(key,label)=>{const node=e('option',label);node.value=key;return node;};
+  for(const [index,name] of names.entries())$('projectPreset').append(option(index,name));
+  for(const name of Object.keys(chair.landmarks(chair.geometry(chair.defaults))))$('projectLandmark').append(option(name,name));
+  $('projectPreset').onchange=eventObject=>{
+    const view=viewPhoto();if(!view)return;
+    view.orbit=defaultOrbit(Number(eventObject.target.value));changed();renderWork();
+  };
+  for(const [id,key,min,max] of [['projectYaw','yaw',-180,180],['projectPitch','pitch',-15,80],
+    ['projectDistance','distance',.65,6],['projectTarget','target',.1,1.3]]){
+    $(id).onchange=()=>{
+      const value=$(id).valueAsNumber,view=viewPhoto();
+      if(view&&Number.isFinite(value)){view.orbit[key]=Math.max(min,Math.min(max,value));changed();}
+      renderWork();
+    };
+  }
+  $('projectRole').onchange=eventObject=>{
+    const photo=viewPhoto();if(!photo)return;
+    photo.role=eventObject.target.value;
+    if(photo.role==='holdout'&&session.project.patch.referenceId===photo.id)session.project.patch.referenceId=null;
+    invalidatePatch(photo.id);changed();renderWork();
+  };
+  $('projectFov').onchange=()=>{
+    const value=$('projectFov').valueAsNumber;
+    if(Number.isFinite(value)){session.project.fov=Math.max(20,Math.min(75,value));changed();}
+    renderWork();
+  };
+  $('projectScale').onchange=()=>{
+    const input=$('projectScale'),value=input.valueAsNumber;
+    session.project.scaleMM=Number.isFinite(value)?Math.max(200,Math.min(1600,value)):null;
+    changed();renderWork();
+  };
+  $('projectRefine').onchange=eventObject=>{session.project.refine=eventObject.target.checked;changed();};
+  for(const [key,[low,high]] of Object.entries(chair.ranges)){
+    const label=e('label',fieldNames[key]),input=e('input');
+    input.type='number';input.min=low;input.max=high;input.step='any';input.dataset.parameter=key;
+    input.onchange=()=>{
+      const p=session.project,value=input.valueAsNumber;
+      if(Number.isFinite(value)){p.params=chair.parameters({...p.params,[key]:value});changed();}
+      renderWork();
+    };
+    label.append(input);$('projectChairFields').append(label);
+  }
+  async function fitInputs(project){
+    const views=[];
+    for(const view of project.views){
+      if(!view.fixtureMask&&!view.outline.length){
+        if(view.role==='fit')throw new Error('Trace the complete chair in '+view.name+' or set it to Holdout.');
+        continue;
+      }
+      const image=await loadImage(view.url),h=104,w=Math.max(32,Math.min(176,Math.round(h*image.naturalWidth/image.naturalHeight)));
+      const {target,excluded}=await rasterForView(view,image,w,h);
+      if(!target)throw new Error('The outline for '+view.name+' is incomplete.');
+      views.push({id:view.id,role:view.role,orbit:view.orbit,camera:chair.cameraFromOrbit(view.orbit),
+        width:w,height:h,target,excluded,marks:view.landmarks});
+    }
+    return views;
+  }
+  $('projectFit').onclick=async ()=>{
+    const p=session.project,inputRevision=p.inputRevision;
+    if(jobs.worker||jobs.audit||jobs.extraction)return;
+    try{
+      const views=await fitInputs(p);
+      if(session.project!==p||p.inputRevision!==inputRevision||jobs.worker)return;
+      const url=URL.createObjectURL(new Blob([$ ('projectWorkerSource').textContent],{type:'text/javascript'}));
+      const worker=new Worker(url);URL.revokeObjectURL(url);jobs.worker=worker;
+      setJob('Scoring chair candidates',1);
+      worker.onerror=()=>{if(jobs.worker===worker)cancelJob('Geometry worker failed.');};
+      worker.onmessage=async ({data})=>{
+        if(jobs.worker!==worker||p.inputRevision!==inputRevision)return;
+        if(data.done){
+          $('projectProgress').max=data.total;$('projectProgress').value=data.done;
+          $('projectJobText').textContent='Scoring candidates · '+data.done+' / '+data.total;
+          return;
+        }
+        worker.terminate();jobs.worker=null;hidden('projectJob',true);
+        if(data.error){notify(data.error);return;}
+        const {params,fov,poses,scores,loss,completed}=data.result,scale=fitScale(p,params);
+        p.candidate={id:crypto.randomUUID(),inputRevision,params,fov,scale,scores,loss,completed,refined:p.refine,
+          views:structuredClone(p.views),units:units(p),patch:structuredClone(p.patch),
+          poses:Object.fromEntries(Object.entries(poses).map(([id,pose])=>[id,
+            {eye:pose.eye.map(x=>x*scale),lookat:pose.lookat.map(x=>x*scale)}]))};
+        // Photos without outlines are still available for independent visual inspection.
+        for(const view of p.candidate.views)p.candidate.poses[view.id]??=chair.cameraFromOrbit(view.orbit,scale);
+        await remember(p);
+        if(session.project===p){showPage('result');event('Candidate ready for review.');}
+      };
+      worker.postMessage({views,scale:1,fov:p.fov,parameters:p.params,refine:p.refine});
+    }catch(error){notify(error.message);}
+  };
+  $('projectAccept').onclick=async ()=>{
+    const p=session.project,r=p.candidate;
+    if(!r||r.inputRevision!==p.inputRevision)return;
+    const old=p.accepted;
+    p.accepted={...r,number:(old?.number||0)+1};
+    p.candidate=null;p.params={...r.params};
+    p.accepted.geometryIdentity=geometryIdentity(p);
+    if(!await remember(p)){p.accepted=old;p.candidate=r;renderWork();return;}
+    renderWork();event('Accepted chair revision.');
+  };
+  const addDetail=(parent,label,value)=>{
+    const row=e('p');row.append(e('strong',label+' '),document.createTextNode(String(value)));parent.append(row);
+  };
+  const nativeView=(view,result,report=result?.nativeReport)=>{
+    const mapped=result?.nativeViews?.findIndex(id=>id===view?.id)??-1;
+    return mapped<0?null:report?.views?.find(row=>row.name==='view-'+mapped)??null;
+  };
+  function selectEvidenceView(view){
+    session.view=view.id;session.mode='overlay';renderWork();event('Inspect '+view.name+' in the overlay.',true);
+  }
+  function warningEvidence(container,result){
+    if(!result.nativeReport){container.append(e('p','Native audit is unavailable. Run screen-array to review its warnings.'));return;}
+    const warnings=result.nativeReport.warnings;
+    if(!warnings?.length){container.append(e('p','The native audit reported no warnings.'));return;}
+    for(const warning of warnings){
+      const row=e('article',null,'project-evidence-row project-warn');
+      row.append(e('strong',warning.code),e('p',warning.message));
+      const affected=new Set(warning.view?[warning.view]:[]);
+      for(const field of ['perViewIoU','perViewMeanRgbError','perViewFovDegrees'])
+        Object.keys(warning[field]||{}).forEach(name=>affected.add(name));
+      const targets=e('div',null,'project-actions');
+      for(const key of affected){
+        const index=Number(/^view-(\d+)$/.exec(key)?.[1]);
+        const view=result.views.find(photo=>photo.id===result.nativeViews?.[index]);
+        if(view)targets.append(button('Inspect '+view.name,()=>selectEvidenceView(view)));
+      }
+      if(targets.childElementCount)row.append(targets);
+      const details=e('details');details.append(e('summary','Native payload'),e('pre',JSON.stringify(warning,null,2)));
+      row.append(details);container.append(row);
+    }
+  }
+  function viewEvidence(container,result){
+    for(const photo of result.views){
+      const row=e('article',null,'project-evidence-row');
+      const metric=nativeView(photo,result),geometry=result.scores.find(score=>score.id===photo.id);
+      row.append(e('strong',photo.name+' · '+roleText(photo.role)));
+      if(metric){
+        addDetail(row,'Silhouette IoU',format(metric.silhouette_iou));
+        addDetail(row,'Boundary distance',Number.isFinite(metric.silhouette_boundary_distance_px)?format(metric.silhouette_boundary_distance_px,2)+' px':'Unavailable');
+        addDetail(row,'Mean linear RGB',metric.visual_distance_pixels?format(metric.meanRgbError,5):'Unavailable');
+        addDetail(row,'Compared pixels',metric.visual_distance_pixels??'Unavailable');
+        addDetail(row,'RGB coverage',percent(metric.rgbPixelCoverage));
+        const details=e('details');
+        details.append(e('summary','Native view evidence'),e('pre',JSON.stringify(metric,null,2)));
+        row.append(details);
+      }else addDetail(row,'Geometry search IoU',format(geometry?.iou));
+      row.append(button('Inspect '+photo.name,()=>selectEvidenceView(photo)));
+      container.append(row);
+    }
+  }
+  function candidateEvidence(container,result){
+    addDetail(container,'Geometry search loss',format(result.loss,5)+' · '+result.completed+' evaluations');
+    const entries=result.searchReport?.candidateSummary??result.nativeReport?.candidateSummary;
+    if(!entries){container.append(e('p','Run screen-array to rank light candidates.'));return;}
+    addDetail(container,'Native joint loss',format(result.nativeReport.jointFitScore?.score,5)+' · lower is better');
+    for(const [index,candidate] of entries.entries()){
+      const row=e('article',null,'project-evidence-row');
+      row.append(e('strong',(index===0?'Selected · ':'')+candidate.lightModelName));
+      addDetail(row,'Joint loss',format(candidate.score?.score,5));
+      addDetail(row,'Vertical FOV',format(candidate.fovDegrees,1)+'°');
+      const details=e('details');details.append(e('summary','Candidate terms'),e('pre',JSON.stringify(candidate.score,null,2)));
+      row.append(details);container.append(row);
+    }
+  }
+  function cameraMap(result,selected){
+    const canvas=e('canvas',null,'project-camera-map');canvas.width=320;canvas.height=178;
+    canvas.setAttribute('aria-label','Top view of camera locations relative to the chair');
+    const ctx=canvas.getContext('2d'),cx=160,cy=86;
+    const scale=65/Math.max(.1,...Object.values(result.poses).map(pose=>Math.hypot(pose.eye[0],pose.eye[2])));
+    ctx.strokeStyle='#88a5bf';ctx.beginPath();ctx.rect(cx-13,cy-13,26,26);ctx.stroke();
+    for(const [index,photo] of result.views.entries()){
+      const pose=result.poses[photo.id],x=cx+pose.eye[0]*scale,y=cy-pose.eye[2]*scale;
+      const angle=Math.atan2(cy-y,cx-x);
+      ctx.strokeStyle=photo.id===selected?.id?'#006389':'#9ab0c5';ctx.fillStyle=ctx.strokeStyle;
+      ctx.lineWidth=photo.id===selected?.id?2.5:1.25;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(cx,cy);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(cx,cy);
+      for(const delta of [-.42,.42])ctx.lineTo(cx-Math.cos(angle+delta)*10,cy-Math.sin(angle+delta)*10);
+      ctx.closePath();ctx.fill();
+      ctx.font='12px system-ui';ctx.fillText(String(index+1),x+4,y-3);
+    }
+    return canvas;
+  }
+  function cameraEvidence(container,result){
+    const view=activeView(),metric=nativeView(view,result),native=result.nativeReport?.globalPerspective;
+    addDetail(container,'Shared vertical FOV',format(native?.verticalFovDegrees??result.fov,2)+'°');
+    addDetail(container,'Normalized focal length',format(native?.normalizedFocalLength??1/(2*Math.tan(result.fov*Math.PI/360)),3));
+    addDetail(container,'Projection','Perspective · centred principal point · zero assumed distortion');
+    container.append(cameraMap(result,view));
+    for(const [index,photo] of result.views.entries()){
+      const row=e('article',null,'project-evidence-row'),pose=result.poses[photo.id];
+      row.append(e('strong',(index+1)+'. '+photo.name+' · '+roleText(photo.role)));
+      addDetail(row,'Pose source',photo.role==='fit'&&result.refined?'Fit camera refinement':'Supplied orbit');
+      addDetail(row,'Eye',pose.eye.map(value=>format(value)).join(', '));
+      addDetail(row,'Look at',pose.lookat.map(value=>format(value)).join(', '));
+      row.append(button('Inspect '+photo.name,()=>selectEvidenceView(photo)));
+      container.append(row);
+    }
+    if(metric){
+      const extra=e('details');extra.append(e('summary','Selected view landmark diagnostics'),
+        e('pre',JSON.stringify(metric.cameraLandmarkReprojection??{},null,2)));
+      container.append(extra);
+    }
+  }
+  function lightEvidence(container,result){
+    const row=activeView(),metric=nativeView(row,result)||result.nativeReport?.views?.[0],policy=result.nativeReport?.modelPolicy;
+    if(!metric){container.append(e('p','Run screen-array to inspect the shared lighting model.'));return;}
+    addDetail(container,'Selected rig',policy?.selectedLightHypothesis||'Shared');
+    addDetail(container,'Native scoring','Matte response with supported emitters');
+    addDetail(container,'Preview shadows','WebGL 2 PBR presentation');
+    for(const emitter of metric.lights??[]){
+      const card=e('article',null,'project-evidence-row');
+      card.append(e('strong',emitter.name+' · '+emitter.type));
+      addDetail(card,'Intensity',emitter.intensity+' '+emitter.intensityUnit);
+      addDetail(card,'Linear RGB',emitter.linearRgb?.map(value=>format(value,2)).join(', ')||'Unavailable');
+      if(emitter.type==='directional')addDetail(card,'Ray direction',emitter.rayDirection?.map(value=>format(value,2)).join(', ')||'Unavailable');
+      else addDetail(card,'Position',emitter.position?.map(value=>format(value,2)).join(', ')||'Unavailable');
+      container.append(card);
+    }
+    for(const warning of result.nativeReport.warnings??[])
+      if(warning.code.includes('LIGHT')||warning.code.includes('SHADOW')){
+        const text=e('p',warning.code+' · '+warning.message,'project-evidence-row project-warn');container.append(text);
+      }
+  }
+  function renderEvidence(){
+    const result=displayedResult(),container=$('projectEvidenceContent');
+    container.replaceChildren();
+    for(const node of app.querySelectorAll('[data-evidence]'))node.setAttribute('aria-pressed',String(node.dataset.evidence===session.evidence));
+    $('projectWarningCount').textContent=result?.nativeReport?'· '+(result.nativeReport.warnings?.length??0)+' warnings':'· audit unavailable';
+    if(!result){container.append(e('p','Fit a chair to see its measurements.'));return;}
+    if(session.evidence==='warnings')warningEvidence(container,result);
+    if(session.evidence==='views')viewEvidence(container,result);
+    if(session.evidence==='candidates')candidateEvidence(container,result);
+    if(session.evidence==='camera')cameraEvidence(container,result);
+    if(session.evidence==='light')lightEvidence(container,result);
+    if(session.evidence==='raw'){
+      if(result.nativeRawReport)container.append(e('pre',result.nativeRawReport));
+      else container.append(e('p','No native report was produced for this revision.'));
+    }
+  }
+  for(const node of app.querySelectorAll('[data-evidence]'))node.onclick=()=>{session.evidence=node.dataset.evidence;renderEvidence();};
+  function maskPNG(pixels,w,h){
+    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext('2d'),image=ctx.createImageData(w,h);
+    for(let i=0;i<pixels.length;i++){
+      const value=pixels[i]?255:0;image.data.set([value,value,value,255],i*4);
+    }
+    ctx.putImageData(image,0,0);return canvas.toDataURL('image/png');
+  }
+  function geometryIdentity(project) {
+    return JSON.stringify({scale:project.scaleMM,fov:project.fov,params:project.params,refine:project.refine,
+      photos:project.views.map(({id,role,orbit,outline,occlusion,landmarks})=>({id,role,orbit,outline,occlusion,landmarks}))
+        .sort((a,b)=>a.id.localeCompare(b.id))});
+  }
+  async function nativeRequest(project,result,withTexture){
+    const mesh=chair.geometry(result.params,result.scale);mesh.backTilt=result.params.backTilt;
+    const views=[],ids=[],points=chair.landmarks(mesh);
+    for(const view of result.views){
+      const image=await loadImage(view.url),ratio=Math.min(1,360/Math.max(image.naturalWidth,image.naturalHeight)),
+        w=Math.max(1,Math.round(image.naturalWidth*ratio)),h=Math.max(1,Math.round(image.naturalHeight*ratio));
+      const {target,excluded}=await rasterForView(view,image,w,h);
+      if(!target)continue;
+      const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+      const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,w,h);
+      const item={role:view.role,camera:result.poses[view.id],photo:canvas.toDataURL('image/jpeg',.88),
+        target:maskPNG(target,w,h),landmarks:view.landmarks.map(mark=>({world:points[mark.key],pixel:[mark.x*w,mark.y*h]})),
+        sameFaceHoldout:false};
+      if(excluded)item.excluded=maskPNG(excluded,w,h);
+      const local=result.patch.views[view.id];
+      if(withTexture&&local?.included&&local.outline.length>=3){
+        const supported=chair.mask(local.outline,w,h);
+        if(local.occlusion.length>=3){
+          const holes=chair.mask(local.occlusion,w,h);
+          for(let i=0;i<supported.length;i++)if(holes[i])supported[i]=0;
+        }
+        item.patchMask=maskPNG(supported,w,h);
+        item.sameFaceHoldout=view.role==='holdout';
+      }
+      views.push(item);ids.push(view.id);
+    }
+    if(views.filter(view=>view.role==='fit').length<2)throw new Error('Native scoring needs two Fit views with full-chair masks.');
+    const request={mesh:chair.obj(mesh),fov:result.fov,views,scoreTexture:withTexture&&$('projectScoreTexture').checked};
+    if(withTexture&&result.patch.texture&&result.patch.locked){
+      const patch=result.patch;
+      request.texture=FitLabTexture.placement(mesh,{...patch,transform:patch.acceptedTransform||patch.transform},
+        result.scale,textureReference(project,result,patch));
+    }
+    return {request,ids};
+  }
+  async function startAudit(withTexture){
+    const p=session.project,result=p?.accepted;
+    if(!result||jobs.audit||jobs.worker)return;
+    if(!window.FitLabNative?.auditProject){notify('Native screen-array is available in the arm64 APK.');return;}
+    if(withTexture&&!result.patch.locked){notify('Accept the texture before validation.');return;}
+    const pending={id:crypto.randomUUID(),project:p,result,ids:null,withTexture};
+    setJob(withTexture?'Comparing fixed albedo and texture':'Running native screen-array');
+    jobs.audit=pending;
+    if(withTexture)$('projectTextureStatus').textContent='Running paired native scores…';
+    try{
+      const prepared=await nativeRequest(p,result,withTexture);
+      if(jobs.audit!==pending)return;
+      pending.ids=prepared.ids;prepared.request.jobId=pending.id;
+      if(!window.FitLabNative.auditProject(JSON.stringify(prepared.request)))throw new Error('Native audit is busy or the input is too large.');
+    }catch(error){
+      if(jobs.audit!==pending)return;
+      jobs.audit=null;hidden('projectJob',true);notify(error.message);
+      if(withTexture)$('projectTextureStatus').textContent=error.message;
+      renderWork();
+    }
+  }
+  window.FitLabProjectAudit=async data=>{
+    const pending=jobs.audit;
+    if(!pending||data.jobId!==pending.id)return;
+    jobs.audit=null;hidden('projectJob',true);
+    const {project,result,withTexture,ids}=pending;
+    if(project!==session.project||result!==project.accepted)return;
+    if(data.error){
+      notify(data.error);
+      if(withTexture)$('projectTextureStatus').textContent=data.error;
+      renderWork();return;
+    }
+    result.nativeViews=ids;result.nativeReport=data.report;result.nativeRawReport=data.nativeRawReport;
+    result.nativeGrammar=data.grammar;
+    if(data.searchRawReport)result.searchReport=JSON.parse(data.searchRawReport);
+    if(withTexture){
+      result.textureValidation={fixed:JSON.parse(data.fixedRawReport),texture:JSON.parse(data.textureRawReport),
+        fixedRawReport:data.fixedRawReport,textureRawReport:data.textureRawReport,
+        passed:data.textureValidated,mode:data.scoringMode};
+      $('projectTextureStatus').textContent=data.textureValidated?'Same-face holdout improved with texture.':'Fixed albedo retained. Holdout evidence did not qualify.';
+      renderTextureValidation();
+    }
+    await remember(project);renderWork();event('Screen-array audit ready.');
+  };
+  $('projectAudit').onclick=()=>startAudit(Boolean(session.project.accepted?.patch.locked));
+  $('projectValidateTexture').onclick=()=>startAudit(true);
+  $('projectPatchInclude').onchange=eventObject=>{
+    const photo=viewPhoto();if(!photo)return;
+    patchView(photo).included=eventObject.target.checked;
+    if(!eventObject.target.checked&&session.project.patch.referenceId===photo.id)session.project.patch.referenceId=null;
+    invalidatePatch(photo.id);changed();renderWork();
+  };
+  $('projectPatchReference').onclick=()=>{
+    const photo=viewPhoto();if(!photo||photo.role!=='fit')return;
+    session.project.patch.referenceId=photo.id;invalidatePatch(photo.id);changed();
+    event(photo.name+' is the local RGB reference.');renderWork();
+  };
+  $('projectFace').onchange=eventObject=>{
+    const p=session.project;
+    if(Object.keys(p.patch.views).length&&!confirm('Change the patch face and clear its local annotations?')){
+      eventObject.target.value=p.patch.face;return;
+    }
+    p.patch={id:crypto.randomUUID(),face:eventObject.target.value,referenceId:null,views:{},fit:null,texture:null,
+      locked:false,transform:transformDefault()};
+    comparison=null;changed();renderWork();
+  };
+  function patchSources(p){
+    return p.views.map(photo=>({id:photo.id,role:photo.role,name:photo.name,
+      ...(p.patch.views[photo.id]||{anchors:[],outline:[],occlusion:[],included:false})}));
+  }
+  function decodePatch(image){
+    const canvas=document.createElement('canvas');
+    canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);
+    return ctx.getImageData(0,0,canvas.width,canvas.height);
+  }
+  async function comparePatches(quiet=false){
+    const p=session.project,inputRevision=p.inputRevision,ref=p.patch.referenceId;
+    try{
+      const eligible=patchSources(p).filter(view=>view.included);
+      if(eligible.length<2||!eligible.some(view=>view.id===ref&&view.role==='fit'))
+        throw new Error('Select a Fit reference and mark the same face in a second photo.');
+      const aligned=new Map();
+      for(const source of eligible){
+        const view=p.views.find(photo=>photo.id===source.id),image=await loadImage(view.url);
+        const result=FitLabPatchFit.readPixels({...source,pixels:decodePatch(image)});
+        if(!result)throw new Error('Mark four valid, ordered landmarks in '+view.name+'.');
+        aligned.set(source.id,result);
+      }
+      const used=eligible.filter(view=>view.role==='fit'&&view.outline.length>=3);
+      const footprint=FitLabPatchFit.fitFootprint(used.map(view=>aligned.get(view.id)));
+      const rows=new Map();
+      for(const view of eligible){
+        const data=aligned.get(view.id);
+        rows.set(view.id,{rgb:view.id===ref?null:FitLabPatchFit.compare(aligned.get(ref),data,footprint?.mask),
+          iou:footprint&&view.outline.length>=3?FitLabPatchFit.overlap(footprint.mask,data.mask):null});
+      }
+      if(p!==session.project||p.inputRevision!==inputRevision)return;
+      comparison={aligned,footprint,rows,reference:ref};
+      p.patch.fit={
+        footprint:footprint?{cornerHandleRatios:footprint.ratios,armLengths:footprint.lengths,orientationRadians:footprint.angle,meanFitIoU:footprint.meanIoU}:null,
+        evidence:eligible.map(view=>{
+          const row=rows.get(view.id);
+          return {id:view.id,role:view.role,outlineIoU:row.iou,meanLinearRgb:row.rgb?.meanRgb??null,
+            comparedSamples:row.rgb?.count??null,coverage:row.rgb?.coverage??null};
+        })
+      };
+      await remember(p);
+      if(session.page==='patch')renderWork();
+      if(!quiet)event(footprint?'Linked views compared and Bézier footprint fitted.'
+        :'Views linked. Trace outlines in two Fit photos to fit the footprint.');
+    }catch(error){if(!quiet)notify(error.message);}
+  }
+  $('projectPatchCompare').onclick=()=>comparePatches();
+  function patchCrop(canvas,source,residual){
+    const ctx=canvas.getContext('2d'),n=FitLabPatchFit.size,out=ctx.createImageData(n,n);
+    const toSRGB=x=>Math.round(255*(x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055));
+    for(let i=0;i<n*n;i++){
+      const offset=i*4,p=i*3;
+      let rgb=[34,53,74];
+      if(residual?.[i]>=0){
+        const t=Math.min(1,5*residual[i]);rgb=[36+195*t,54+112*t,74-18*t];
+      }else if(source?.mask[i]===1)rgb=[source.rgb[p],source.rgb[p+1],source.rgb[p+2]].map(toSRGB);
+      else if((i%n+Math.floor(i/n))%6<2)rgb=[61,85,106];
+      out.data.set([...rgb,255],offset);
+    }
+    ctx.putImageData(out,0,0);
+  }
+  function renderPatchComparison(){
+    hidden('projectPatchEvidence',!comparison);
+    if(!comparison)return;
+    const {reference,aligned,rows,footprint}=comparison,view=activeView();
+    patchCrop($('projectPatchReferenceImage'),aligned.get(reference));
+    patchCrop($('projectPatchCurrentImage'),aligned.get(view?.id));
+    patchCrop($('projectPatchResidual'),null,rows.get(view?.id)?.rgb?.residual);
+    const list=$('projectPatchRows');list.replaceChildren();
+    list.append(e('p',footprint?'Fit mean outline IoU '+format(footprint.meanIoU)+' · dotted yellow boundary'
+      :'Trace independent outlines in two Fit photos for a shared footprint.'));
+    for(const photo of session.project.views){
+      const details=rows.get(photo.id);
+      if(!details)continue;
+      const row=e('section',null,'project-evidence-row');
+      row.append(e('strong',photo.name+' · '+(photo.id===reference?'Reference':roleText(photo.role))));
+      addDetail(row,'Patch outline IoU',format(details.iou));
+      if(details.rgb){
+        addDetail(row,'Photo-to-photo RGB error',format(details.rgb.meanRgb,5));
+        addDetail(row,'Coverage',percent(details.rgb.coverage)+' · '+details.rgb.count+' samples');
+      }
+      list.append(row);
+    }
+  }
+  $('projectTextureOpen').onclick=()=>{
+    $('projectTextureStatus').textContent='';
+    session.textureTab=session.project.patch.texture?'map':'sources';
+    $('projectTextureDialog').showModal();renderTexture();
+  };
+  for(const node of app.querySelectorAll('[data-texture]'))node.onclick=()=>{session.textureTab=node.dataset.texture;renderTexture();};
+  function textureScale(){
+    const p=session.project;
+    if(!p.scaleMM||!p.accepted||!p.patch.texture)return {u:1,v:1,units:'patch units'};
+    try{
+      const result=p.accepted,mesh=acceptedMesh();
+      const frame=FitLabTexture.placement(mesh,{...p.patch,transform:transformDefault()},result.scale,
+        textureReference(p,result));
+      return {u:1000*frame.patch_width,v:1000*frame.patch_height,units:'mm'};
+    }catch{return {u:1,v:1,units:'patch units'};}
+  }
+  function renderTexture(){
+    const p=session.project,patch=p.patch,texture=patch.texture;
+    for(const node of app.querySelectorAll('[data-texture]'))node.setAttribute('aria-pressed',String(node.dataset.texture===session.textureTab));
+    hidden('projectTextureSources',session.textureTab!=='sources');hidden('projectTextureMap',session.textureTab!=='map');
+    hidden('projectTextureValidation',session.textureTab!=='validation');
+    $('projectTextureState').textContent=patch.locked?'Accepted preview material · locked':'Choose and position a patch material';
+    const choices=$('projectTextureSourceList');choices.replaceChildren();
+    for(const view of patchSources(p)){
+      const row=e('div',null,'project-evidence-row');
+      row.append(e('strong',view.name+' · '+roleText(view.role)));
+      if(view.role==='holdout'){row.append(e('p','Reserved for validation.'));choices.append(row);continue;}
+      if(!view.included||view.anchors.length!==4||view.outline.length<3){
+        row.append(e('p','Mark this face, four landmarks and its outline first.'));choices.append(row);continue;
+      }
+      const label=e('label',null,'project-check'),input=e('input');input.type='checkbox';input.checked=view.extract!==false;
+      input.onchange=()=>{patch.views[view.id].extract=input.checked;remember();};
+      label.append(input,document.createTextNode('Use for next extraction'));row.append(label);choices.append(row);
+    }
+    $('projectExtract').disabled=Boolean(jobs.extraction)||!patchSources(p).some(view=>view.role==='fit');
+    const scale=textureScale();
+    $('projectTextureOrigin').textContent=scale.units+' · pivot at patch centre';
+    for(const [key,id,unit] of [['u','projectTextureU',scale.u],['v','projectTextureV',scale.v],
+      ['width','projectTextureWidth',scale.u],['height','projectTextureHeight',scale.v],['angle','projectTextureAngle',1]]){
+      const input=$(id),value=patch.transform[key];
+      input.value=Number((value*unit).toFixed(3));input.disabled=!texture||patch.locked;
+      const range=key==='width'||key==='height'?[.03*unit,8*unit]:key==='angle'?[-360,360]:[-4*unit,4*unit];
+      input.min=range[0];input.max=range[1];input.step='any';
+    }
+    $('projectTextureEdge').value=patch.transform.repeat?'repeat':'single';
+    $('projectTextureEdge').disabled=!texture||patch.locked;
+    $('projectTextureCoverage').disabled=!texture?.coveragePNG;
+    if(!texture?.coveragePNG)$('projectTextureCoverage').checked=false;
+    $('projectTextureReset').disabled=!texture||patch.locked;
+    $('projectTextureUndo').disabled=!pendingTextureUndo||!texture||patch.locked;
+    $('projectTextureAccept').disabled=!texture||patch.locked;
+    hidden('projectTextureUnlock',!patch.locked);
+    $('projectValidateTexture').disabled=!p.accepted?.patch.locked||Boolean(jobs.audit);
+    if(session.textureTab==='map')drawTextureMap();
+    renderTextureValidation();
+  }
+  let textureDraw=0;
+  async function drawTextureMap(){
+    const sequence=++textureDraw,patch=session.project.patch,canvas=$('projectTextureCanvas');
+    const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+    ctx.clearRect(0,0,w,h);ctx.fillStyle='#d9e6ef';ctx.fillRect(0,0,w,h);
+    for(let y=0;y<h;y+=16)for(let x=0;x<w;x+=16)if((x/16+y/16)%2===0){
+      ctx.fillStyle='#edf4fa';ctx.fillRect(x,y,16,16);
+    }
+    if(patch.texture){
+      const url=$('projectTextureCoverage').checked?patch.texture.coveragePNG:patch.texture.png;
+      try{
+        const image=await loadImage(url);
+        if(sequence!==textureDraw)return;
+        const t=patch.transform;
+        ctx.save();ctx.translate(w*(.5+t.u),h*(.5+t.v));ctx.rotate(t.angle*Math.PI/180);
+        const dw=t.width*w,dh=t.height*h;
+        if(t.repeat){
+          const tile=document.createElement('canvas');tile.width=Math.max(1,Math.round(dw));tile.height=Math.max(1,Math.round(dh));
+          tile.getContext('2d').drawImage(image,0,0,tile.width,tile.height);
+          ctx.translate(-dw/2,-dh/2);
+          const pattern=ctx.createPattern(tile,'repeat');
+          ctx.fillStyle=pattern;ctx.fillRect(-32*w,-32*h,64*w,64*h);
+        }else ctx.drawImage(image,-dw/2,-dh/2,dw,dh);
+        ctx.restore();
+      }catch{/* A stored asset can be reimported if its preview cannot be decoded. */}
+    }
+    if(sequence!==textureDraw)return;
+    ctx.strokeStyle='#056b90';ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.beginPath();
+    ctx.moveTo(w/2,0);ctx.lineTo(w/2,h);ctx.moveTo(0,h/2);ctx.lineTo(w,h/2);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='#113b54';ctx.font='bold 13px system-ui';ctx.fillText('U →',w-27,h/2-6);ctx.fillText('V ↓',w/2+5,h-7);
+    ctx.fillRect(w/2-2,h/2-2,4,4);
+  }
+  function renderTextureValidation(){
+    const rows=$('projectValidationRows');rows.replaceChildren();
+    const accepted=session.project?.accepted,validation=accepted?.textureValidation;
+    if(!validation){
+      rows.append(e('p','Accept a chair and texture, then run the paired native audit.'));return;
+    }
+    rows.append(e('p',validation.passed?'Independent same-face holdout improved.':'Fixed albedo retained. Independent evidence did not qualify.'));
+    for(const view of accepted.views){
+      const fixed=nativeView(view,accepted,validation.fixed),texture=nativeView(view,accepted,validation.texture);
+      if(!fixed?.rendered_patch||!texture?.rendered_patch)continue;
+      const row=e('article',null,'project-evidence-row'),a=fixed.rendered_patch,b=texture.rendered_patch;
+      row.append(e('strong',view.name+' · '+roleText(view.role)));
+      addDetail(row,'Fixed albedo',format(a.mean_linear_rgb_error,5));
+      addDetail(row,'Textured',format(b.mean_linear_rgb_error,5));
+      addDetail(row,'Common samples',a.compared_pixels+' / '+a.eligible_pixels);
+      addDetail(row,'Silhouette IoU',format(fixed.silhouette_iou));
+      addDetail(row,'Contour distance',format(fixed.silhouette_boundary_distance_px,2)+' px');
+      rows.append(row);
+    }
+  }
+  function setNewTexture(texture){
+    const patch=session.project.patch;
+    patch.texture=texture;patch.locked=false;patch.transform=transformDefault();patch.acceptedTransform=null;
+    pendingTextureUndo=null;
+    session.textureTab='map';
+    changed();renderTexture();
+    $('projectTextureStatus').textContent=texture.imported?'Imported appearance. Adjust placement before accepting.'
+      :percent(texture.accepted/(texture.size**2))+' of the texture grid supported. '
+       +(texture.grainAngle==null?'Grain direction unresolved.':'Estimated grain angle '+texture.grainAngle+'°. Tile scale and phase are unverified.');
+  }
+  $('projectExtract').onclick=async ()=>{
+    if(jobs.extraction)return;
+    const p=session.project,inputRevision=p.inputRevision,job={cancelled:false};
+    jobs.extraction=job;renderTexture();
+    $('projectTextureStatus').textContent='Preparing registered source photos…';
+    try{
+      const views=patchSources(p).filter(view=>view.extract!==false&&view.included&&view.role==='fit');
+      const photos=new Map();
+      for(const view of views){
+        const item=p.views.find(photo=>photo.id===view.id);
+        photos.set(view.id,await loadImage(item.url));
+      }
+      const texture=await FitLabTexture.extract(views,photos,(row,total)=>{
+        if(!job.cancelled)$('projectTextureStatus').textContent='Extracting appearance · '+row+' / '+total+' rows';
+      });
+      if(job.cancelled||p!==session.project||p.inputRevision!==inputRevision)return;
+      texture.sources=views.filter(view=>texture.sourceIDs.includes(view.id)).map(view=>{
+        const photo=p.views.find(item=>item.id===view.id);
+        return {id:view.id,originalHash:photo.originalHash};
+      });
+      jobs.extraction=null;setNewTexture(texture);
+    }catch(error){if(!job.cancelled)$('projectTextureStatus').textContent=error.message;}
+    finally{if(jobs.extraction===job){jobs.extraction=null;renderTexture();}}
+  };
+  $('projectTextureDialog').addEventListener('close',()=>{
+    if(jobs.extraction){jobs.extraction.cancelled=true;jobs.extraction=null;}
+    if(session.page==='patch')renderWork();
+  });
+  $('projectTextureCoverage').onchange=drawTextureMap;
+  const textureFields={projectTextureU:'u',projectTextureV:'v',projectTextureWidth:'width',projectTextureHeight:'height',projectTextureAngle:'angle'};
+  function editTexture(next){
+    const patch=session.project.patch;
+    if(patch.locked||!patch.texture)return;
+    pendingTextureUndo={...patch.transform};
+    patch.transform=next;changed();renderTexture();
+  }
+  for(const [id,key] of Object.entries(textureFields)){
+    $(id).onchange=()=>{
+      const p=session.project,scale=textureScale(),
+        unit=key==='width'||key==='u'?scale.u:key==='height'||key==='v'?scale.v:1;
+      const input=$(id);
+      const value=input.valueAsNumber/unit;
+      if(!Number.isFinite(value)||value*unit<Number(input.min)||value*unit>Number(input.max)){
+        $('projectTextureStatus').textContent='Enter a value within the supported placement range.';renderTexture();return;
+      }
+      const current=p.patch.transform,next={...current,[key]:value};
+      if($('projectAspect').checked&&(key==='width'||key==='height')){
+        const other=key==='width'?'height':'width';next[other]=current[other]*value/current[key];
+        if(next[other]<.03||next[other]>8){renderTexture();return;}
+      }
+      editTexture(next);
+    };
+  }
+  $('projectTextureEdge').onchange=()=>editTexture({...session.project.patch.transform,repeat:$('projectTextureEdge').value==='repeat'});
+  $('projectTextureReset').onclick=()=>editTexture(transformDefault());
+  $('projectTextureUndo').onclick=()=>{
+    if(!pendingTextureUndo||session.project.patch.locked)return;
+    session.project.patch.transform=pendingTextureUndo;pendingTextureUndo=null;changed();renderTexture();
+  };
+  $('projectTextureUnlock').onclick=()=>{
+    session.project.patch.locked=false;changed();renderTexture();
+    $('projectTextureStatus').textContent='Unlocked. The prior accepted revision remains available.';
+  };
+  $('projectTextureAccept').onclick=async ()=>{
+    const p=session.project,patch=p.patch,previous=p.accepted;
+    if(!patch.texture)return;
+    const bytes=Uint8Array.from(atob(patch.texture.png.split(',')[1]),c=>c.charCodeAt(0));
+    const hash=await crypto.subtle.digest('SHA-256',bytes);
+    patch.texture.sha256=Array.from(new Uint8Array(hash),value=>value.toString(16).padStart(2,'0')).join('');
+    patch.locked=true;patch.acceptedTransform={...patch.transform};p.inputRevision++;
+    if(previous&&previous.geometryIdentity===geometryIdentity(p)){
+      p.accepted={...previous,id:crypto.randomUUID(),number:previous.number+1,inputRevision:p.inputRevision,patch:structuredClone(patch)};
+      for(const field of ['nativeReport','nativeRawReport','nativeGrammar','nativeViews','searchReport','textureValidation'])delete p.accepted[field];
+      $('projectTextureStatus').textContent='Texture accepted for preview. Validate before enabling it for scoring.';
+    }else $('projectTextureStatus').textContent='Texture saved. Fit or refit the chair before native validation.';
+    if(!await remember(p))p.accepted=previous;
+    renderTexture();
+  };
+  const textureCanvas=$('projectTextureCanvas'),pointers=new Map();
+  let textureGesture=null;
+  function mapPointer(eventObject){
+    const rect=textureCanvas.getBoundingClientRect();
+    return [(eventObject.clientX-rect.left)/rect.width,(eventObject.clientY-rect.top)/rect.height];
+  }
+  function pairInfo(points){
+    const [a,b]=points,dx=b[0]-a[0],dy=b[1]-a[1];
+    return {centre:[(a[0]+b[0])/2,(a[1]+b[1])/2],separation:Math.hypot(dx,dy),angle:Math.atan2(dy,dx)};
+  }
+  function finishGesture(){
+    if(!textureGesture)return;
+    const p=session.project,history=textureGesture.transform;
+    if(textureGesture.moved&&p&&p.patch===textureGesture.patch){
+      pendingTextureUndo=history;changed();renderTexture();
+    }
+    textureGesture=null;
+  }
+  textureCanvas.onpointerdown=eventObject=>{
+    const patch=session.project.patch;
+    if(patch.locked||!patch.texture||pointers.size>=2)return;
+    eventObject.preventDefault();textureCanvas.setPointerCapture(eventObject.pointerId);
+    pointers.set(eventObject.pointerId,mapPointer(eventObject));
+    if(!textureGesture)textureGesture={patch,transform:{...patch.transform},start:{...patch.transform},moved:false};
+    textureGesture.anchor=pointers.size===1?[...pointers.values()][0]:pairInfo([...pointers.values()]);
+    textureGesture.start={...patch.transform};
+  };
+  textureCanvas.onpointermove=eventObject=>{
+    if(!textureGesture||!pointers.has(eventObject.pointerId))return;
+    pointers.set(eventObject.pointerId,mapPointer(eventObject));
+    const {anchor,start,patch}=textureGesture,next={...start};
+    if(pointers.size===2){
+      const pair=pairInfo([...pointers.values()]),scale=pair.separation/Math.max(.015,anchor.separation);
+      next.u+=pair.centre[0]-anchor.centre[0];next.v+=pair.centre[1]-anchor.centre[1];
+      next.width=Math.max(.03,Math.min(8,next.width*scale));
+      next.height=Math.max(.03,Math.min(8,next.height*scale));
+      next.angle=((next.angle+(pair.angle-anchor.angle)*180/Math.PI+540)%360)-180;
+    }else{
+      const point=[...pointers.values()][0];next.u+=point[0]-anchor[0];next.v+=point[1]-anchor[1];
+    }
+    next.u=Math.max(-4,Math.min(4,next.u));next.v=Math.max(-4,Math.min(4,next.v));
+    if(Math.abs(next.u-start.u)+Math.abs(next.v-start.v)+Math.abs(next.width-start.width)+Math.abs(next.angle-start.angle)>.003)
+      textureGesture.moved=true;
+    patch.transform=next;drawTextureMap();
+  };
+  function pointerEnd(eventObject){
+    if(!pointers.delete(eventObject.pointerId)||!textureGesture)return;
+    if(!pointers.size){finishGesture();return;}
+    textureGesture.start={...textureGesture.patch.transform};textureGesture.anchor=[...pointers.values()][0];
+  }
+  textureCanvas.onpointerup=pointerEnd;
+  textureCanvas.onpointercancel=pointerEnd;
+  textureCanvas.onclick=eventObject=>{
+    const patch=session.project.patch,texture=patch.texture;
+    if(!$('projectTextureCoverage').checked||!texture?.sourceMasks)return;
+    let [u,v]=FitLabTexture.uv(...mapPointer(eventObject),patch.transform);
+    if(patch.transform.repeat){u-=Math.floor(u);v-=Math.floor(v);}
+    const i=Math.floor(v*texture.size)*texture.size+Math.floor(u*texture.size);
+    const mask=u>=0&&u<1&&v>=0&&v<1?texture.sourceMasks[i]:0;
+    const photos=texture.sourceIDs.filter((_,index)=>mask&(1<<index))
+      .map(id=>session.project.views.find(view=>view.id===id)?.name||id);
+    $('projectTextureStatus').textContent=photos.length?'This texel is supported by '+photos.join(', ')+'.':'No accepted source at this texel.';
+  };
+  function safeFilename(p,result){
+    return (p.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chair').slice(0,60)+'-r'+result.number;
+  }
+  function artifactContents(p,result){
+    const stem=safeFilename(p,result),mesh=chair.geometry(result.params,result.scale);
+    const sourceLight=result.nativeGrammar?.split(/\r?\n/).map(line=>line.trim()).find(line=>line.startsWith('Start -> Light('))
+      ?.slice('Start -> '.length);
+    const text=(name,data,type='text/plain')=>({name:stem+name,data,type});
+    const obj=text('.obj',chair.obj(mesh)),grammar=text('.p3d',chair.grammar(result.params,result.scale,sourceLight));
+    const items=[['OBJ mesh',obj],['P3D grammar',grammar]];
+    if(result.nativeRawReport)items.push(['Native screen-array JSON',text('-native.json',result.nativeRawReport,'application/json')]);
+    if(result.textureValidation){
+      items.push(['Native fixed-albedo comparison',text('-fixed-albedo.json',result.textureValidation.fixedRawReport,'application/json')]);
+      items.push(['Native textured comparison',text('-textured.json',result.textureValidation.textureRawReport,'application/json')]);
+    }
+    const patch=result.patch,asset=patch.locked?patch.texture:null;
+    const appearance=asset&&{name:stem+'-appearance.png',data:asset.png.split(',')[1],type:'image/png',binary:true};
+    if(appearance)items.push(['Accepted texture PNG',appearance]);
+    const manifest={
+      format:'fitlab-project-artifacts/v1',revision:result.number,project:p.name,
+      inputRevision:result.inputRevision,units:result.units,axes:'Y up, front +Z',
+      fields:result.params,fov:result.fov,fitLoss:result.loss,geometryScores:result.scores,
+      nativeAudit:result.nativeRawReport?stem+'-native.json':null,
+      scoringMaterial:result.textureValidation?.mode==='texture'?'Accepted appearance':'Fixed albedo',
+      views:result.views.map(({id,name,role,originalHash,orientation,sourceWidth,sourceHeight,outline,occlusion,landmarks})=>({
+        id,name,role,originalHash,orientation,sourceWidth,sourceHeight,outline,occlusion,landmarks,camera:result.poses[id],
+        nativeView:(result.nativeViews??[]).includes(id)?'view-'+result.nativeViews.indexOf(id):null
+      })),
+      patch:{
+        id:patch.id,face:patch.face,referenceId:patch.referenceId,views:patch.views,
+        localPhotoComparison:patch.fit,acceptedTransform:patch.acceptedTransform||null,
+        texture:asset?{file:appearance.name,sha256:asset.sha256,source:asset.imported?'Imported appearance':'Extracted appearance',
+          sources:asset.sources||null,grainAngle:asset.grainAngle??null,sourceIDs:asset.sourceIDs??null,
+          filter:'Bilinear · supported taps only',coordinateConvention:'Top-left image origin, U right, V down',
+          support:asset.support??null,sourceMasks:asset.sourceMasks??null,gridSize:asset.size??null}:null
+      }
+    };
+    if(asset){
+      mesh.backTilt=result.params.backTilt;
+      const placement=FitLabTexture.placement(mesh,{...patch,transform:patch.acceptedTransform||patch.transform},
+        result.scale,textureReference(p,result,patch));
+      delete placement.pixels;
+      manifest.patch.texture.worldPlacement=placement;
+    }
+    items.push(['Revision and patch evidence',text('-project.json',JSON.stringify(manifest,null,2)+'\n','application/json')]);
+    return items;
+  }
+  // Deterministic ZIP with stored entries keeps native report bytes unchanged.
+  function zipArtifacts(items){
+    const encoder=new TextEncoder(),entries=[],central=[];
+    const crc32=bytes=>{
+      let crc=0xffffffff;
+      for(const element of bytes){
+        crc^=element;
+        for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+      }
+      return (crc^0xffffffff)>>>0;
+    };
+    let offset=0,centralSize=0;
+    for(const item of items){
+      const name=encoder.encode(item.name),data=item.binary?Uint8Array.from(atob(item.data),s=>s.charCodeAt(0)):encoder.encode(item.data);
+      const local=new Uint8Array(30+name.length),ref=new DataView(local.buffer),checksum=crc32(data);
+      ref.setUint32(0,0x04034b50,true);ref.setUint16(4,20,true);
+      ref.setUint16(12,33,true);ref.setUint32(14,checksum,true);ref.setUint32(18,data.length,true);
+      ref.setUint32(22,data.length,true);ref.setUint16(26,name.length,true);local.set(name,30);
+      const record=new Uint8Array(46+name.length),meta=new DataView(record.buffer);
+      meta.setUint32(0,0x02014b50,true);meta.setUint16(4,20,true);meta.setUint16(6,20,true);meta.setUint16(14,33,true);
+      meta.setUint32(16,checksum,true);meta.setUint32(20,data.length,true);meta.setUint32(24,data.length,true);
+      meta.setUint16(28,name.length,true);meta.setUint32(42,offset,true);record.set(name,46);
+      entries.push(local,data);central.push(record);offset+=local.length+data.length;centralSize+=record.length;
+    }
+    const end=new Uint8Array(22),directory=new DataView(end.buffer);
+    directory.setUint32(0,0x06054b50,true);directory.setUint16(8,items.length,true);directory.setUint16(10,items.length,true);
+    directory.setUint32(12,centralSize,true);directory.setUint32(16,offset,true);
+    return new Blob([...entries,...central,end],{type:'application/zip'});
+  }
+  function downloadBlob(blob,name){
+    const url=URL.createObjectURL(blob),link=e('a');
+    link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  function exportArtifact(item){
+    if(window.FitLabAndroid){
+      const saved=item.binary?window.FitLabAndroid.saveBinary?.(item.name,item.data):window.FitLabAndroid.saveText(item.name,item.data);
+      if(!saved)notify('Finish the pending save or choose a smaller file.');
+      return;
+    }
+    downloadBlob(new Blob([item.binary?Uint8Array.from(atob(item.data),c=>c.charCodeAt(0)):item.data],{type:item.type}),item.name);
+  }
+  function exportBundle(files,name){
+    const zip=zipArtifacts(files);
+    if(!window.FitLabAndroid){downloadBlob(zip,name);return;}
+    const reader=new FileReader();
+    reader.onload=()=>exportArtifact({name,data:String(reader.result).split(',')[1],binary:true,type:'application/zip'});
+    reader.onerror=()=>notify('Could not prepare the export bundle.');
+    reader.readAsDataURL(zip);
+  }
+  $('projectExportOpen').onclick=()=>{
+    const p=session.project,r=p.accepted;
+    if(!r)return;
+    const files=artifactContents(p,r),list=$('projectExportItems');
+    $('projectExportSummary').textContent='Revision '+r.number+' · '+r.units+(r.nativeRawReport?' · Native audit included':' · Native audit unavailable');
+    list.replaceChildren(button('Save revision bundle',()=>exportBundle(files.map(([,item])=>item),safeFilename(p,r)+'.zip'),'project-primary'));
+    for(const [label,item] of files)list.append(button(label,()=>exportArtifact(item)));
+    $('projectExportDialog').showModal();
+  };
+  window.FitLabProjectBack=()=>{
+    if(app.hidden){$('projectReturn').click();return true;}
+    for(const id of ['projectTextureDialog','projectExportDialog'])if($(id).open){$(id).close();return true;}
+    if(session.project){toProjects();return true;}return false;
+  };
+  if(new URLSearchParams(location.search).get('native')==='1'){
+    app.hidden=true;
+  }else loadProjects();
+})();

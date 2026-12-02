@@ -2,16 +2,44 @@ plugins {
     id 'com.android.application'
 }
 
+def progen3dSource = providers.environmentVariable('PROGEN3D_SOURCE_DIR')
+    .getOrElse(new File(rootDir.parentFile.parentFile, 'progen3d').absolutePath)
+def nativeHeaders = providers.environmentVariable('FITLAB_NATIVE_HEADERS').getOrElse('/usr/include')
+def nativeCrypto = providers.environmentVariable('FITLAB_OPENSSL_DIR')
+    .getOrElse(new File(rootDir, '.native-deps/openssl-3.5.5').absolutePath)
+def nativeEnabled = !providers.gradleProperty('fitLabReferenceOnly').isPresent()
+
 android {
     namespace 'au.com.progen3d.fitlab'
     compileSdk 35
+    buildFeatures { buildConfig true }
+    if (nativeEnabled) {
+        ndkVersion '28.2.13676358'
+        externalNativeBuild {
+            cmake {
+                path 'src/main/cpp/CMakeLists.txt'
+                version '3.22.1'
+            }
+        }
+    }
     defaultConfig {
         applicationId 'au.com.progen3d.fitlab'
         minSdk 26
         targetSdk 35
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-        versionCode 1
-        versionName '0.1'
+        versionCode 4
+        versionName '0.4'
+        buildConfigField 'boolean', 'NATIVE_SCREEN_ARRAY', nativeEnabled.toString()
+        if (nativeEnabled) {
+            ndk { abiFilters 'arm64-v8a' }
+            externalNativeBuild {
+                cmake {
+                    arguments "-DPROGEN3D_SOURCE_DIR=${progen3dSource}",
+                        "-DFITLAB_NATIVE_HEADERS=${nativeHeaders}",
+                        "-DFITLAB_OPENSSL_DIR=${nativeCrypto}"
+                }
+            }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -20,6 +48,7 @@ android {
 }
 
 dependencies {
+    implementation 'androidx.exifinterface:exifinterface:1.3.7'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'junit:junit:4.13.2'
 }

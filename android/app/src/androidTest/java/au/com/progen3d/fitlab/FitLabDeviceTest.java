@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
 
 /** Runs against the workspace actually installed in the target APK. */
 public final class FitLabDeviceTest {
@@ -221,6 +222,36 @@ public final class FitLabDeviceTest {
                 """, "Floating keyboard entry did not update the shared grammar and recalculate six views");
     }
 
+    @Test public void patchWorkspaceComparesThreeViewsAndInvalidatesAfterEdit() throws Exception {
+        awaitCondition("typeof window.FitLabPatchFit === 'object'", "Patch workspace did not load");
+        evaluate("document.getElementById('patchOpen').click(); document.getElementById('patchSample').click()");
+        awaitCondition("document.getElementById('patchFilmstrip').children.length === 3 "
+                + "&& !document.getElementById('patchSample').disabled", "Patch sample did not load");
+        evaluate("document.getElementById('patchCalculate').click()");
+        assertEquals(Boolean.FALSE, evaluate("document.getElementById('patchResults').hidden"));
+        assertTrue((Boolean) evaluate("document.getElementById('patchRows').textContent.includes('Holdout')"));
+        assertTrue((Boolean) evaluate("document.getElementById('patchSummary').textContent.includes('Fit outline IoU')"));
+        assertEquals(Boolean.FALSE, evaluate("document.getElementById('patchExport').hidden"));
+        evaluate("document.getElementById('patchUndo').click()");
+        assertEquals(Boolean.TRUE, evaluate("document.getElementById('patchResults').hidden"));
+    }
+
+    @Test public void nativeMultiImageFitRecoversSharedPerspective() throws Exception {
+        assumeTrue("This test requires the arm64 native build", BuildConfig.NATIVE_SCREEN_ARRAY);
+        assertTrue("Native renderer library failed to load", NativeScreenArray.isAvailable());
+        awaitCondition("typeof window.FitLabNativeResult === 'function'",
+                "Native screen-array controls did not load");
+        evaluate("FitLabWorkspace.openPanel('controls'); document.getElementById('runNativeSample').click()");
+        awaitCondition("document.getElementById('deviceNativeStatus').textContent.includes('34.0°')",
+                "Native screen-array did not recover the 34 degree reference perspective");
+        String scores = (String) evaluate("document.getElementById('deviceNativeScores').textContent");
+        assertTrue(scores, scores.contains("Front (fit): IoU 1.000"));
+        assertTrue(scores, scores.contains("High (fit): IoU 1.000"));
+        assertTrue(scores, scores.contains("Side (holdout): IoU 1.000"));
+        assertEquals(Boolean.FALSE, evaluate("document.getElementById('saveNativeReport').hidden"));
+        assertEquals(Boolean.FALSE, evaluate("document.getElementById('saveNativeGrammar').hidden"));
+    }
+
     @Test public void installedWorkspaceFitsEditsAndExportsSharedGrammar() throws Exception {
         awaitCondition("window.FitLabWorkspace?.state.status === 'complete'",
                 "Bundled workspace did not complete its automatic six-view fit");
@@ -262,5 +293,53 @@ public final class FitLabDeviceTest {
             instrumentation.removeMonitor(picker);
             Files.deleteIfExists(saved.toPath());
         }
+    }
+    @Test public void projectFitsAndValidatesTextureOnNativeRenderer() throws Exception {
+        assumeTrue("This test requires the arm64 native build", BuildConfig.NATIVE_SCREEN_ARRAY);
+        assertTrue("Native renderer library failed to load", NativeScreenArray.isAvailable());
+        awaitCondition("!!window.FitLabChair && !!window.FitLabTexture && !!window.FitLabStore",
+                "The 0.4 chair project did not load");
+        evaluate("document.getElementById('projectSample').click(); true");
+        awaitCondition("document.querySelectorAll('#projectGallery article').length === 5",
+                "The five-view sample did not open");
+        evaluate("document.getElementById('projectReview').click(); document.getElementById('projectFit').click(); true");
+        awaitCondition("!document.getElementById('projectAccept').hidden", "No chair candidate was produced");
+        evaluate("document.getElementById('projectAccept').click(); true");
+        awaitCondition("document.getElementById('projectResultTitle').textContent.includes('Accepted revision 1')",
+                "The fitted chair was not accepted");
+        evaluate("document.getElementById('projectAudit').click(); true");
+        awaitCondition("document.getElementById('projectWarningCount').textContent.includes('warnings')",
+                "Native screen-array did not audit the accepted chair");
+
+        evaluate("document.querySelector('[data-page=patch]').click(); document.getElementById('projectPatchCompare').click(); true");
+        awaitCondition("!document.getElementById('projectPatchEvidence').hidden",
+                "Registered patch comparison did not finish");
+        assertTrue((Boolean) evaluate("document.getElementById('projectPatchRows').textContent.includes('Front right holdout')"));
+        evaluate("document.getElementById('projectTextureOpen').click(); document.getElementById('projectExtract').click(); true");
+        awaitCondition("!document.getElementById('projectTextureMap').hidden",
+                "Two fit photos did not produce a supported texture");
+        evaluate("document.getElementById('projectTextureU').value = '0.02';"
+                + "document.getElementById('projectTextureU').dispatchEvent(new Event('change'));"
+                + "document.getElementById('projectTextureAccept').click(); true");
+        awaitCondition("document.getElementById('projectTextureState').textContent.includes('locked')",
+                "Texture placement was not accepted");
+        evaluate("document.querySelector('[data-texture=validation]').click();"
+                + "document.getElementById('projectScoreTexture').checked = true;"
+                + "document.getElementById('projectValidateTexture').click(); true");
+        awaitCondition("document.getElementById('projectValidationRows').textContent.includes('Common samples')",
+                "Native paired texture comparison did not finish");
+        assertTrue((Boolean) evaluate("document.getElementById('projectResultTitle').textContent.includes('Accepted revision 2')"));
+    }
+
+    @Test public void AndroidBackReturnsFromProjectToSavedProjects() throws Exception {
+        awaitCondition("!!window.FitLabStore && !!document.getElementById('projectSample')",
+                "Project list did not load");
+        evaluate("document.getElementById('projectSample').click(); true");
+        awaitCondition("document.querySelectorAll('#projectGallery article').length === 5",
+                "Sample project did not open");
+        instrumentation.runOnMainSync(activity::onBackPressed);
+        awaitCondition("!document.getElementById('projectListScreen').hidden",
+                "Android Back did not return to the saved projects list");
+        assertFalse(activity.isFinishing());
     }
 }

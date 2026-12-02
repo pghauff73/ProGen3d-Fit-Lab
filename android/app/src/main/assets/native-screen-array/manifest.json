@@ -1,0 +1,82 @@
+{
+  "scene": "scene.p3d",
+  "leg_model": "geometry.obj",
+  "env_registry": "materials.tsv",
+  "material": "SOR_ChairFabric",
+  "output": "fit-report.json",
+  "base_color": [
+    0.35,
+    0.3,
+    0.25
+  ],
+  "fov": {
+    "min": 30,
+    "max": 38,
+    "step": 2,
+    "fine_step": 1
+  },
+  "light_search": {
+    "light_id": "FitKey",
+    "intensities": [
+      800,
+      1000
+    ],
+    "intensity_units": "lux"
+  },
+  "views": [
+    {
+      "name": "Front",
+      "role": "fit",
+      "image": "front.ppm",
+      "score_mask": "front-mask.pgm",
+      "camera": {
+        "eye": [
+          1.4,
+          0.8,
+          2.4
+        ],
+        "lookat": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "High",
+      "role": "fit",
+      "image": "high.ppm",
+      "score_mask": "high-mask.pgm",
+      "camera": {
+        "eye": [
+          0.4,
+          1.3,
+          2.65
+        ],
+        "lookat": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Side",
+      "role": "holdout",
+      "image": "side.ppm",
+      "score_mask": "side-mask.pgm",
+      "camera": {
+        "eye": [
+          -1.1,
+          0.65,
+          2.65
+        ],
+        "lookat": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ]
+}

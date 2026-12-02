@@ -133,6 +133,31 @@ by('fullTrace').onchange=e=>{engine.setTrace(e.target.checked?'full':'summary');
 by('saveTrace').onclick=()=>{if(!traceFrame)return;download('Chair-latest-trace.json',JSON.stringify({scope:'Latest completed view: every triangle packet plus full shading and scoring buffers',packetsReceived:traceCount,viewBatches:traceIndex,byteOrder:new Uint8Array(new Uint16Array([1]).buffer)[0]===1?'little-endian':'big-endian',schema:{statuses:'0 outside / 1 depth rejected / 2 depth written',values:'barycentric u,v,w, new depth, old depth'},packets:traceFrame},(k,v)=>{if(!ArrayBuffer.isView(v))return v;const bytes=new Uint8Array(v.buffer,v.byteOffset,v.byteLength),blocks=[];for(let j=0;j<bytes.length;j+=8192)blocks.push(String.fromCharCode(...bytes.subarray(j,j+8192)));return {type:v.constructor.name,length:v.length,base64:btoa(blocks.join(''))}}))};
 by('exportEvents').onclick=()=>download('Chair-events.json',JSON.stringify({scope:'Retained logical events',totalEvents,retained:summaries.length,events:summaries}));
 by('exportFit').onclick=()=>download('Chair-fit.json',JSON.stringify({project:'Chair.p3d',fixture:'synthetic-chair-v1',state:engine.snapshot(),camera:engine.cameras,light:engine.light,parameters:engine.grammarParameters?.()},null,2));
+function setupDeviceNativeFit(){
+ const bridge=window.FitLabNative;
+ if(!bridge||typeof bridge.runSample!=='function')return;
+ const run=by('runNativeSample'),status=by('deviceNativeStatus'),scores=by('deviceNativeScores');
+ const reportButton=by('saveNativeReport'),grammarButton=by('saveNativeGrammar');
+ by('deviceNativeFit').hidden=false;
+ status.textContent='Three synthetic views: two for fitting and one held out.';
+ run.onclick=()=>{
+  if(!bridge.runSample()){status.textContent='A native fit is already running.';return}
+  run.disabled=true;reportButton.hidden=grammarButton.hidden=scores.hidden=true;
+  status.textContent='Fitting on this device…';
+ };
+ window.FitLabNativeResult=result=>{
+  run.disabled=false;
+  if(result.error){status.textContent=result.error;return}
+  const {summary,report,grammar}=result;
+  const fov=summary.globalPerspective.verticalFovDegrees;
+  status.textContent='Native fit complete · vertical FOV '+fov.toFixed(1)+'°';
+  scores.textContent=report.views.map(view=>view.name+' ('+view.role+'): IoU '+
+   (view.silhouette_iou??0).toFixed(3)+', RGB error '+view.meanRgbError.toFixed(4)).join('\n');
+  scores.hidden=reportButton.hidden=grammarButton.hidden=false;
+  reportButton.onclick=()=>download('Screen-array-fit.json',JSON.stringify(report,null,2),'application/json');
+  grammarButton.onclick=()=>download('Screen-array-selected-light.p3d',grammar,'text/plain');
+ };
+}
 const exportGrammar=el('button','Export .p3d','primarysmall');exportGrammar.id='exportGrammar';by('exportFit').parentNode.insertBefore(exportGrammar,by('exportFit'));exportGrammar.onclick=()=>download('Chair.p3d',engine.grammar(),'text/plain');
 const c=by('viewportCanvas');c.addEventListener('click',e=>{const r=c.getBoundingClientRect();inspectPoint((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)});
 c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inspectPoint(.5,.55)}};
@@ -165,7 +190,7 @@ function nativeConnect(){
  if(v.type==='native.stream.end'||v.type==='native.stream.error'){nativeEnded=true;by('nativeStatus').textContent=v.title;conn.close()}
  addEvent({...v,time:performance.now()},'calc');queue()};
  conn.onerror=()=>{if(!nativeEnded)by('nativeStatus').textContent='Reconnecting…'};}
-ready=true;updateNav();if(!nativeMode)engine.reset();state=engine.snapshot();queue();
+setupDeviceNativeFit();ready=true;updateNav();if(!nativeMode)engine.reset();state=engine.snapshot();queue();
 window.FitLabWorkspace={engine,panels,tracePackets:livePackets,get state(){return engine.snapshot()},events:()=>summaries.slice(),selectView:changeView,openPanel,run,inspectPoint};
 if(nativeMode)nativeConnect();else setTimeout(()=>{if(state.status==='idle'&&!document.hidden)engine.start()},850);
 })();

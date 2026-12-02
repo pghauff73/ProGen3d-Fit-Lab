@@ -400,6 +400,106 @@ private:
     std::unique_ptr<unsigned char, decltype(&stbi_image_free)> pixels_;
 };
 
+class PlanarPatchTexture {
+public:
+    explicit PlanarPatchTexture(const BatchJsonValue& config)
+        : pixels_(nullptr, stbi_image_free)
+    {
+        const auto vector = [&](const char* name) {
+            const auto& items = config.field(name).arrayValue(name);
+            if (items.size() != 3) throw std::runtime_error("Patch texture vector requires three coordinates");
+            return glm::vec3(items[0].numberValue(name), items[1].numberValue(name), items[2].numberValue(name));
+        };
+        const auto number = [&](const char* name) { return config.field(name).numberValue(name); };
+        origin_ = vector("origin");
+        u_ = vector("axis_u");
+        v_ = vector("axis_v");
+        const float uLength = glm::length(u_), vLength = glm::length(v_);
+        if (!std::isfinite(uLength) || !std::isfinite(vLength) ||
+            std::abs(uLength - 1) > .001f || std::abs(vLength - 1) > .001f ||
+            std::abs(glm::dot(u_, v_)) > .001f)
+            throw std::runtime_error("Patch texture axes must be orthonormal");
+        const auto* sign = config.optionalField("normal_sign");
+        const double normalSign = sign ? sign->numberValue("normal_sign") : 1;
+        if (normalSign != 1 && normalSign != -1) throw std::runtime_error("Invalid texture normal sign");
+        normal_ = glm::cross(u_, v_) * static_cast<float>(normalSign);
+        extent_ = glm::vec2(number("patch_width"), number("patch_height"));
+        tile_ = glm::vec2(number("tile_width"), number("tile_height"));
+        offset_ = glm::vec2(number("offset_u"), number("offset_v"));
+        tolerance_ = number("plane_tolerance");
+        if (extent_.x <= 0 || extent_.y <= 0 || tile_.x <= 0 || tile_.y <= 0 ||
+            tolerance_ <= 0 || !std::isfinite(tolerance_) ||
+            !std::isfinite(extent_.x) || !std::isfinite(extent_.y) ||
+            !std::isfinite(tile_.x) || !std::isfinite(tile_.y) ||
+            !std::isfinite(offset_.x) || !std::isfinite(offset_.y) ||
+            !std::isfinite(origin_.x) || !std::isfinite(origin_.y) || !std::isfinite(origin_.z))
+            throw std::runtime_error("Invalid patch texture placement");
+        const double angle = glm::radians(number("rotation_degrees"));
+        cosine_ = std::cos(angle);
+        sine_ = std::sin(angle);
+        repeat_ = config.field("repeat").boolValue("repeat", false);
+        enabled_ = config.field("enabled").boolValue("enabled", false);
+        const auto path = config.field("image").stringValue("image");
+        int channels = 0;
+        if (!stbi_info(path.c_str(), &width_, &height_, &channels) ||
+            width_ < 2 || height_ < 2 || width_ > 1024 || height_ > 1024)
+            throw std::runtime_error("Patch texture dimensions must be between 2 and 1024");
+        pixels_.reset(stbi_load(path.c_str(), &width_, &height_, &channels, 4));
+        if (!pixels_) throw std::runtime_error("Could not decode patch texture");
+    }
+
+    bool enabled() const { return enabled_; }
+
+    bool contains(const ScreenSample& cell) const
+    {
+        if (!std::isfinite(cell.depth)) return false;
+        const auto local = cell.position - origin_;
+        return std::abs(glm::dot(local, normal_)) <= tolerance_ &&
+               glm::dot(cell.normal, normal_) > .8f &&
+               std::abs(glm::dot(local, u_)) <= extent_.x * .5f &&
+               std::abs(glm::dot(local, v_)) <= extent_.y * .5f;
+    }
+
+    std::optional<glm::vec3> sample(const ScreenSample& cell) const
+    {
+        if (!contains(cell)) return std::nullopt;
+        const auto local = cell.position - origin_;
+        const auto q = glm::vec2(glm::dot(local, u_), glm::dot(local, v_)) - offset_;
+        auto uv = glm::vec2(cosine_ * q.x + sine_ * q.y, -sine_ * q.x + cosine_ * q.y) / tile_ + .5f;
+        if (repeat_) uv = glm::fract(uv);
+        else if (uv.x < 0 || uv.y < 0 || uv.x > 1 || uv.y > 1) return std::nullopt;
+        const auto location = uv * glm::vec2(width_, height_) - .5f;
+        const int x = static_cast<int>(std::floor(location.x)), y = static_cast<int>(std::floor(location.y));
+        const auto at = [&](int xIndex, int yIndex) {
+            if (repeat_) {
+                xIndex = (xIndex + width_) % width_;
+                yIndex = (yIndex + height_) % height_;
+            } else {
+                xIndex = std::clamp(xIndex, 0, width_ - 1);
+                yIndex = std::clamp(yIndex, 0, height_ - 1);
+            }
+            return pixels_.get() + (yIndex * width_ + xIndex) * 4;
+        };
+        const std::array<const unsigned char*,4> taps{at(x,y),at(x+1,y),at(x,y+1),at(x+1,y+1)};
+        if (std::any_of(taps.begin(), taps.end(), [](const auto* pixel) { return pixel[3] < 128; }))
+            return std::nullopt;
+        const auto colour = [](const unsigned char* pixel) {
+            return glm::vec3(linear(pixel[0]), linear(pixel[1]), linear(pixel[2]));
+        };
+        const auto t = glm::fract(location);
+        return glm::mix(glm::mix(colour(taps[0]), colour(taps[1]), t.x),
+                        glm::mix(colour(taps[2]), colour(taps[3]), t.x), t.y);
+    }
+
+private:
+    std::unique_ptr<unsigned char, decltype(&stbi_image_free)> pixels_;
+    glm::vec3 origin_, u_, v_, normal_;
+    glm::vec2 extent_, tile_, offset_;
+    float tolerance_, cosine_, sine_;
+    int width_ = 0, height_ = 0;
+    bool repeat_, enabled_;
+};
+
 struct TextureSamplingParameters {
     float period = 0.12f;
     float strength = 0;
@@ -754,6 +854,8 @@ struct ScreenArraySearchRequest {
     unsigned long long seed;
     float threshold;
     std::optional<glm::vec3> baseColor;
+    const PlanarPatchTexture* patchTexture;
+    const BatchImageBuffer* patchMask;
 };
 
 using ScreenArrayMetricReceiver = std::function<void(BatchJsonValue, const std::string&)>;
@@ -1171,8 +1273,9 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
                       << ",\"yy\":" << walker[1].y
                       << ",\"u\":" << walker[2].x
                       << ",\"v\":" << walker[2].y << '}';
-            double visualDistance = 0;
-            std::size_t visualDistancePixels = 0;
+            double visualDistance = 0, patchDistance = 0;
+            std::size_t visualDistancePixels = 0, patchSupport = 0, patchSamples = 0;
+            const auto* patch = search ? search->patchTexture : nullptr;
             std::size_t targetMaskPixels = 0;
             std::size_t geometryPixels = 0;
             std::size_t silhouetteIntersectionPixels = 0;
@@ -1195,6 +1298,8 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
                 if (worldTexture && textureParameters.strength > 0 && std::isfinite(cell.depth))
                     baseColor = worldTexture->apply(baseColor, cell.position, cell.normal,
                                                     textureParameters.period, textureParameters.strength);
+                if (patch && patch->enabled())
+                    if (auto mapped = patch->sample(cell)) baseColor = *mapped;
                 return std::pair<glm::vec3, glm::vec3>(gain * baseColor, gain);
             };
 
@@ -1202,8 +1307,14 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
                 const auto* target = imagePixels + offset * 3;
                 const glm::vec3 reference(linear(target[0]), linear(target[1]), linear(target[2]));
                 const glm::dvec3 difference = glm::dvec3(color) - glm::dvec3(reference);
-                visualDistance += std::sqrt(glm::dot(difference, difference));
+                const double distance = std::sqrt(glm::dot(difference, difference));
+                visualDistance += distance;
                 ++visualDistancePixels;
+                if (patch && (!search->patchMask || search->patchMask->pixels[offset] >= 128)) {
+                    const auto& cell = screen->at(offset % width, offset / width);
+                    if (patch->contains(cell)) ++patchSupport;
+                    if (patch->sample(cell)) { patchDistance += distance; ++patchSamples; }
+                }
             };
 
             const auto isOccluded = [&](int offset) {
@@ -1345,6 +1456,13 @@ static int screenArrayRun(int argc, char** argv, std::ostream& output = std::cou
             } else {
                 out << "null";
             }
+            if (patch) {
+                out << ",\"rendered_patch\":{\"compared_pixels\":" << patchSamples
+                    << ",\"eligible_pixels\":" << patchSupport << ",\"mean_linear_rgb_error\":";
+                if (patchSamples) out << patchDistance / patchSamples;
+                else out << "null";
+                out << '}';
+            }
             out << "}\n";
             if (!out) throw std::runtime_error("Could not write screen array");
             if (receiveMetric) {
@@ -1391,6 +1509,7 @@ static BatchJsonValue solveScreenArrayBatch(const char* manifestPath, const Batc
     std::vector<std::vector<std::string>> jsonCandidateRows;
     std::vector<std::vector<std::string>> jsonViewRows;
     std::map<std::string, std::vector<BatchLandmark>> viewLandmarks;
+    std::map<std::string, std::string> patchMasks;
     double silhouetteWeight = 1.0;
     double complexityWeight = 0.01;
     double poseRgbWeight = 0.01;
@@ -1399,6 +1518,7 @@ static BatchJsonValue solveScreenArrayBatch(const char* manifestPath, const Batc
     double coarseFovStep = 0;
     double fineFovStep = 0;
     std::optional<glm::vec3> baseColor;
+    std::unique_ptr<PlanarPatchTexture> patchTexture;
     const auto firstContent = line.find_first_not_of(" \t\r\n");
     const bool isJson = nativeDocument || (firstContent != std::string::npos && line[firstContent] == '{');
     if (isJson) {
@@ -1411,6 +1531,8 @@ static BatchJsonValue solveScreenArrayBatch(const char* manifestPath, const Batc
         }
         const auto& document = nativeDocument ? *nativeDocument : fileDocument;
         if (!document.isObject()) throw std::runtime_error("JSON batch manifest root must be an object");
+        if (const auto* patch = document.optionalField("patch_texture"))
+            patchTexture = std::make_unique<PlanarPatchTexture>(*patch);
         const auto numberAsText = [](double number) {
             std::ostringstream text;
             text << std::setprecision(17) << number;
@@ -1500,6 +1622,8 @@ static BatchJsonValue solveScreenArrayBatch(const char* manifestPath, const Batc
                 numberText(searchValues, "radius_step", 0), numberText(searchValues, "theta_step_degrees", 0),
                 numberText(searchValues, "start_theta_degrees", 0), numberText(searchValues, "phase_degrees", 0),
                 optionalString(view, "role").empty() ? "fit" : optionalString(view, "role")});
+            if (const auto* patchMask = view.optionalField("patch_mask"))
+                patchMasks.emplace(view.field("name").stringValue("view.name"), patchMask->stringValue("patch_mask"));
             if (const auto* landmarks = view.optionalField("leg_landmarks")) {
                 for (const auto& landmark : landmarks->arrayValue("view.leg_landmarks")) {
                     const auto worldValues = vector3(landmark.field("world"), "landmark.world");
@@ -1591,7 +1715,14 @@ static BatchJsonValue solveScreenArrayBatch(const char* manifestPath, const Batc
         preload(view[2], 3);
         preload(view[9], 1);
         preload(view[10], 1);
+        if (const auto mask = patchMasks.find(view[1]); mask != patchMasks.end())
+            preload(mask->second, 1);
         const auto& image = batchImageCache.at(batchImageCacheKey(view[2], 3));
+        if (const auto mask = patchMasks.find(view[1]); mask != patchMasks.end()) {
+            const auto& decoded = batchImageCache.at(batchImageCacheKey(mask->second, 1));
+            if (decoded.width != image.width || decoded.height != image.height)
+                throw std::runtime_error("Patch mask dimensions do not match view: " + view[1]);
+        }
         for (std::size_t index : {9, 10}) {
             if (view[index].empty()) continue;
             const auto& mask = batchImageCache.at(batchImageCacheKey(view[index], 1));
@@ -1669,13 +1800,16 @@ static BatchJsonValue solveScreenArrayBatch(const char* manifestPath, const Batc
             const auto source = sceneSources.find(candidate.name);
             for (const auto& view : viewRows) {
                 const auto& name = view[1];
+                const auto patchMask = patchMasks.find(name);
+                const auto* patchPixels = patchMask == patchMasks.end() ? nullptr :
+                    &batchImageCache.at(batchImageCacheKey(patchMask->second, 1));
                 ScreenArraySearchRequest request{
                     candidate.scene, view[2], mesh, material, view[9], view[10],
                     glm::vec3(std::stof(view[3]), std::stof(view[4]), std::stof(view[5])),
                     glm::vec3(std::stof(view[6]), std::stof(view[7]), std::stof(view[8])),
                     {std::stod(candidate.fovMin), std::stod(candidate.fovMax), std::stod(candidate.fovStep)},
                     std::nullopt, std::stoi(view[11]), std::stod(dtText), std::stoi(dimensionsText),
-                    std::stoull(seed), std::stof(threshold), baseColor};
+                    std::stoull(seed), std::stof(threshold), baseColor, patchTexture.get(), patchPixels};
                 if (request.poseCount > 0) {
                     request.cameraHelix = CameraHelixParameters{
                         std::stod(view[12]), std::stod(view[13]), std::stod(view[14]),
@@ -1817,12 +1951,13 @@ BatchJsonValue runScreenArrayBatch(const BatchJsonValue& document,
     return solveScreenArrayBatch(nullptr, &document, sceneSources, &meshSource, nullptr);
 }
 
+#ifndef FITLAB_SCREEN_ARRAY_LIBRARY
 int main(int argc, char** argv)
 {
     try {
         if (argc >= 2 && std::string(argv[1]) == "--multi-image") {
             if (argc != 3) throw std::runtime_error("Usage: screen-array --multi-image MANIFEST.json");
-            return runScreenArrayMultiImage(argv[2]);
+            return runScreenArrayMultiImage(argv[2], std::cout);
         }
         if (argc == 2 && std::string(argv[1]) == "--help") {
             std::cout << "screen-array --multi-image MANIFEST.json\n"
@@ -1841,3 +1976,5 @@ int main(int argc, char** argv)
         return 1;
     }
 }
+
+#endif

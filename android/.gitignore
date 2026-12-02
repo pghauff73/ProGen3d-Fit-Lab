@@ -5,3 +5,7 @@ local.properties
 /app/build/
 /ProGen3D_Fit_Lab_Animated.html
 __pycache__/
+/.native-deps/
+/app/.cxx/
+
+/tools/viewer-vendor/node_modules/

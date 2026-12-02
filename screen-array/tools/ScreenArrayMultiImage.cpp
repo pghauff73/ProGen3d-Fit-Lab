@@ -1,4 +1,5 @@
 #include "ScreenArrayBatch.h"
+#include "sor/MatteRegistry.h"
 
 #include <glm/glm.hpp>
 #include <glm/trigonometric.hpp>
@@ -112,6 +113,7 @@ struct FitView {
     std::string image;
     std::string scoreMask;
     std::string occlusionMask;
+    std::string patchMask;
     bool searchPose;
     std::vector<CameraLandmark> landmarks;
 };
@@ -119,7 +121,7 @@ struct FitView {
 struct MultiImageFitSettings {
     fs::path directory, baseScene, mesh, registry, output;
     std::string material;
-    Json baseColor;
+    Json baseColor, patchTexture;
     double minimumFov, maximumFov, coarseStep, fineStep;
     double cameraTolerance, minimumIou, maximumIouSpread, maximumRgb;
     double silhouetteWeight, complexityWeight, poseRgbWeight;
@@ -146,6 +148,15 @@ public:
             const auto color = readVector<3>(settings.baseColor, "base_color");
             if (glm::any(glm::lessThan(color, glm::dvec3(0))) || glm::any(glm::greaterThan(color, glm::dvec3(1))))
                 throw std::runtime_error("base_color channels must be in [0, 1]");
+        }
+        settings.patchTexture = readObject("patch_texture");
+        if (!settings.patchTexture.isNull()) {
+            auto& fields = std::get<Object>(settings.patchTexture.value);
+            const auto asset = inputPath(settings.patchTexture, "image");
+            fields["image"] = {asset.string()};
+            fields["sha256"] = {sha256(readFile(asset))};
+            if (settings.baseColor.isNull())
+                throw std::runtime_error("Patch texture evaluation requires a fixed base_color baseline");
         }
         settings.minimumFov = readNumber(fov, "min", 20);
         settings.maximumFov = readNumber(fov, "max", 80);
@@ -218,6 +229,7 @@ private:
         parsed.image = inputPath(view, "image").string();
         parsed.scoreMask = inputPath(view, "score_mask", false).string();
         parsed.occlusionMask = inputPath(view, "occlusion_mask", false).string();
+        parsed.patchMask = inputPath(view, "patch_mask", false).string();
         const auto& camera = view.field("camera");
         const auto eye = readVector<3>(camera.field("eye"), "camera.eye");
         const auto look = readVector<3>(camera.field("lookat"), "camera.lookat");
@@ -228,6 +240,7 @@ private:
         parsed.batchFields = {
             {"name", {parsed.name}}, {"role", {parsed.role}}, {"image", {parsed.image}}, {"camera", camera},
             {"score_mask", {parsed.scoreMask}}, {"occlusion_mask", {parsed.occlusionMask}}, {"leg_landmarks", {landmarks}}};
+        if (!parsed.patchMask.empty()) parsed.batchFields.emplace("patch_mask", Json{parsed.patchMask});
         for (const auto& landmark : landmarks) {
             parsed.landmarks.push_back({readVector<3>(landmark.field("world"), "landmark.world"),
                 readVector<2>(landmark.field("pixel"), "landmark.pixel"),
@@ -721,6 +734,8 @@ public:
             {"cameraPolicy", stringJson("one shared vertical FOV, centered principal point, zero lens distortion; per-image extrinsics supplied or searched on a manifest camera helix")},
             {"occlusionPolicy", stringJson("exclude annotated occluded target pixels; screen-array depth buffer hides modeled rear geometry")},
             {"silhouettePolicy", stringJson("score_mask denotes the silhouette of the complete rendered target geometry; it is not a leg-only mask")}};
+        if (!manifest_.settings.patchTexture.isNull())
+            policy.emplace("patchTexture", manifest_.settings.patchTexture);
         Object perspective{{"verticalFovDegrees", best.field("fovDegrees")},
             {"normalizedFocalLength", {median(evidence.cameraFocals)}},
             {"source", stringJson("shared coarse-to-fine multi-view silhouette/RGB search")},
@@ -754,6 +769,7 @@ private:
             row["rgbPixelCoverage"] = metrics.field("rgb_pixel_coverage");
             row["legLandmarkCount"] = countJson(view.landmarks.size());
             row["cameraPoseSource"] = stringJson(view.searchPose ? "camera_helix_search" : "manifest_initial");
+            if (!view.patchMask.empty()) row["patchMaskSource"] = {view.patchMask};
             row["occlusionMaskSource"] = view.occlusionMask.empty() ? Json{} : Json{view.occlusionMask};
             row["scoreMaskSource"] = view.scoreMask.empty() ? Json{} : Json{view.scoreMask};
             row["cameraPoseFitScore"] = result.field("poseScore");
@@ -1016,8 +1032,10 @@ public:
         inputs.insert(manifest.settings.mesh);
         inputs.insert(manifest.settings.baseScene);
         if (!manifest.settings.registry.empty()) inputs.insert(manifest.settings.registry);
+        if (!manifest.settings.patchTexture.isNull())
+            inputs.insert(manifest.settings.patchTexture.field("image").stringValue("image"));
         for (const auto& view : manifest.views)
-            for (const auto& path : {view.image, view.scoreMask, view.occlusionMask})
+            for (const auto& path : {view.image, view.scoreMask, view.occlusionMask, view.patchMask})
                 if (!path.empty()) inputs.insert(path);
 
         if (sameFile(reportPath, grammarPath)) throw std::runtime_error("Report and grammar must use distinct output files");
@@ -1079,17 +1097,23 @@ Json batchDocument(const MultiImageManifest& manifest, const LightCandidateSet& 
         {"search_schedule", {Object{{"minimum_fov", {settings.minimumFov}}, {"maximum_fov", {settings.maximumFov}},
             {"coarse_step", {settings.coarseStep}}, {"fine_step", {settings.fineStep}}}}}};
     if (!settings.baseColor.isNull()) document.emplace("base_color", settings.baseColor);
+    if (!settings.patchTexture.isNull()) document.emplace("patch_texture", settings.patchTexture);
     return {std::move(document)};
 }
 
 } // namespace
 
-int runScreenArrayMultiImage(const char* manifestPath)
+int runScreenArrayMultiImage(const char* manifestPath, std::ostream& summary)
 {
     const MultiImageManifest manifest(manifestPath);
     const auto& settings = manifest.settings;
-    if (!settings.registry.empty() && ::setenv("PROGEN3D_SOR_MATTE_REGISTRY", settings.registry.c_str(), 1) != 0)
-        throw std::runtime_error("Could not select the SOR material registry");
+    std::optional<sor_matte::Registry> registry;
+    if (!settings.registry.empty()) {
+        std::ifstream input(settings.registry);
+        if (!input) throw std::runtime_error("Could not open the SOR material registry");
+        registry = sor_matte::Registry::read(input);
+    }
+    const sor_matte::ScopedRegistry selectedRegistry(registry ? &*registry : nullptr);
     const LightCandidateSet lights(manifest);
     const FitOutputFiles outputs(manifest, lights, manifestPath);
     const std::string meshSource = readFile(settings.mesh);
@@ -1100,10 +1124,10 @@ int runScreenArrayMultiImage(const char* manifestPath)
     const auto selected = ranking.front().field("candidate").stringValue("candidate");
     const auto report = ConsistencyReport(manifest, lights, meshHash, outputs.grammarPath).build(ranking);
     outputs.publish(report, lights.sources().at(selected));
-    writeBatchJson(std::cout, {Object{{"output", {outputs.reportPath.string()}},
+    writeBatchJson(summary, {Object{{"output", {outputs.reportPath.string()}},
         {"selectedSceneGrammar", {outputs.grammarPath.string()}}, {"selectedLightHypothesis", {selected}},
         {"jointFitScore", report.field("jointFitScore")}, {"globalPerspective", report.field("globalPerspective")},
         {"warnings", report.field("warnings")}}});
-    std::cout << '\n';
+    summary << '\n';
     return 0;
 }

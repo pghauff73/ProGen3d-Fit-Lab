@@ -1,0 +1,30 @@
+#patchOpen{flex:none}
+.patch-workspace{width:min(1050px,100%);max-width:100%;height:100%;max-height:100%;padding:0;border:0;margin:auto;background:#eaf3fb;color:#102643;box-sizing:border-box;overflow:auto;color-scheme:light;font-family:system-ui,sans-serif}
+.patch-workspace::backdrop{background:#10264380}
+.patch-body{padding:14px;display:grid;gap:12px;max-width:1000px;margin:auto}
+.patch-header,.patch-actions,.patch-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.patch-header h2{margin:0 auto 0 0;font-size:1.25rem}
+.patch-workspace button,.patch-workspace select{border:1px solid #a3bed4;border-radius:8px;min-height:44px;padding:7px 10px;background:#f9fcff;color:#102643;font:inherit}
+.patch-workspace button[aria-pressed=true],.patch-workspace .patch-primary{background:#086187;color:white;border-color:#086187}
+.patch-workspace button:disabled{opacity:.55}
+.patch-workspace p{margin:0}
+.patch-help{font-size:.88rem;color:#334e6c}
+.patch-filmstrip{display:flex;gap:8px;overflow:auto;padding:2px}
+.patch-filmstrip button{flex:0 0 auto;max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.patch-filmstrip img{display:block;width:76px;height:47px;margin:auto auto 3px;object-fit:cover;border-radius:4px}
+.patch-photo,.patch-grid canvas{display:block;width:100%;background:#162a42;border-radius:8px}
+.patch-photo{aspect-ratio:4 / 3;max-height:48vh;touch-action:manipulation}
+.patch-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.patch-grid figure{margin:0;text-align:center;font-size:.8rem}
+.patch-grid canvas{aspect-ratio:1;margin-bottom:4px}
+.patch-results{display:grid;gap:8px;border-top:1px solid #a3bed4;padding-top:8px}
+.patch-row{padding:8px;background:#f7fbff;border-radius:8px}
+.patch-status{min-height:1.4em}
+.patch-event{display:inline-block;color:#086187;font-weight:700;animation:patch-point .22s ease-out}
+@keyframes patch-point{from{transform:translateX(-.45em);opacity:.45}}
+@media(prefers-reduced-motion:reduce){.patch-event{animation:none}}
+
+#patchEditor{display:grid;gap:8px}
+
+.patch-filmstrip button span,.patch-filmstrip button small{display:block;overflow:hidden;text-overflow:ellipsis}
+.patch-filmstrip button small{font-size:.75rem}

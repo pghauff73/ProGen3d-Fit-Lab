@@ -52,7 +52,25 @@ struct Registry {
         auto it=aliases.find(name); return it==aliases.end()?std::string{}:it->second;
     }
 };
+inline thread_local const Registry* activeRegistry = nullptr;
+
+class ScopedRegistry {
+public:
+    explicit ScopedRegistry(const Registry* selected) : previous(activeRegistry) {
+        if (selected) activeRegistry = selected;
+    }
+
+    ~ScopedRegistry() { activeRegistry = previous; }
+
+    ScopedRegistry(const ScopedRegistry&) = delete;
+    ScopedRegistry& operator=(const ScopedRegistry&) = delete;
+
+private:
+    const Registry* previous;
+};
+
 inline const Registry& registry() {
+    if (activeRegistry) return *activeRegistry;
     static const Registry r=[] {
         const char* path=std::getenv("PROGEN3D_SOR_MATTE_REGISTRY");
         if(!path||!*path) return Registry{};

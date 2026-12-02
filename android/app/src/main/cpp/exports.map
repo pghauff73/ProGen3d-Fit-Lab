@@ -1,0 +1,6 @@
+{
+    global:
+        Java_au_com_progen3d_fitlab_NativeScreenArray_fit;
+    local:
+        *;
+};

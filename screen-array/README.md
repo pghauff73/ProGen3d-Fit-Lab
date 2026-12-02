@@ -12,6 +12,8 @@ This folder contains the screen-array-specific implementation and examples. It i
 - `examples/`: manifest template, grammar walk, and sample material registry.
 - `docs/`: implementation notes, usage, and known constraints.
 
+The [20,000-word screen-array algorithm guide](docs/SCREEN_ARRAY_ALGORITHM_0.4.md) traces the implemented renderer, native multi-image search, warnings, patch texture scoring, and Fit Lab 0.4 Android integration.
+
 ## Build in ProGen3D
 
 Copy these paths into the matching paths of a ProGen3D checkout, then build from the project root:
