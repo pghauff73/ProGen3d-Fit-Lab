@@ -1,4 +1,4 @@
-app/src/main/java/au/com/progen3d/fitlab/FitLabActivity.java:95: Warning: Using setJavaScriptEnabled can introduce XSS vulnerabilities into your application, review carefully [SetJavaScriptEnabled]
+app/src/main/java/au/com/progen3d/fitlab/FitLabActivity.java:96: Warning: Using setJavaScriptEnabled can introduce XSS vulnerabilities into your application, review carefully [SetJavaScriptEnabled]
         settings.setJavaScriptEnabled(true);
         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

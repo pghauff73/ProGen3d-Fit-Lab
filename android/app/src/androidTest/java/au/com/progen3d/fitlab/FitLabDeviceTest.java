@@ -4,9 +4,13 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Insets;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.webkit.WebView;
 import android.webkit.WebViewRenderProcess;
 import android.widget.Button;
@@ -70,6 +74,28 @@ public final class FitLabDeviceTest {
             SystemClock.sleep(200);
         } while (SystemClock.elapsedRealtime() < deadline);
         fail(message);
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 35)
+    @android.annotation.TargetApi(35)
+    public void workspaceBoundsExcludeSystemBarsAndCutouts() throws Exception {
+        awaitCondition("document.readyState === 'complete' && !!document.getElementById('workspace')",
+                "The installed workspace did not load");
+        instrumentation.runOnMainSync(() -> {
+            View decor = activity.getWindow().getDecorView();
+            WindowInsets insets = decor.getRootWindowInsets();
+            assertNotNull("The window did not receive its system insets", insets);
+            Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            Rect available = new Rect(0, 0, decor.getWidth(), decor.getHeight());
+            available.inset(bars);
+
+            int[] origin = new int[2];
+            web.getLocationInWindow(origin);
+            Rect workspace = new Rect(origin[0], origin[1], origin[0] + web.getWidth(), origin[1] + web.getHeight());
+            assertFalse("Workspace must have visible bounds", workspace.isEmpty());
+            assertEquals("Workspace must fill the window between the system bars", available, workspace);
+        });
     }
 
     @Test
