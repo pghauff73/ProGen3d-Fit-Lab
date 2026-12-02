@@ -20,7 +20,7 @@ The app supports Android 8.0 (API 26) and later with an up-to-date Android Syste
 
 ## Device regression test
 
-Connect an Android device or start an emulator, then run `./gradlew :app:connectedDebugAndroidTest`. The test opens the installed activity and waits for the six-view chair fit. It checks 144 view evaluations, a leg position of −0.28, a taper of 0.60 and silhouette IoU of 1.0. It changes the leg position to −0.27, checks the six recalculated views and compares the exported grammar with the text shown in the editor. A second test pauses the fit, steps by one view, inspects a pixel, docks the inspector at 55% opacity and enters a new parameter with the floating keyboard. The export test supplies a destination to the Android Save document request. Use the system picker on a phone to check the provider, cancel and retry gestures separately.
+Connect an Android device or start an emulator, then run `./gradlew :app:connectedDebugAndroidTest`. The test opens the installed activity and waits for the six-view chair fit. It checks 144 view evaluations, a leg position of −0.28, a taper of 0.60 and silhouette IoU of 1.0. It changes the leg position to −0.27, checks the six recalculated views and compares the exported grammar with the text shown in the editor. A second test pauses the fit, steps by one view, inspects a pixel, docks the inspector at 55% opacity and enters a new parameter with the floating keyboard. On Android 10 and later, a third test terminates the renderer, checks that the activity offers a retry and opens a fresh workspace. The export test supplies a destination to the Android Save document request. Use the system picker on a phone to check the provider, cancel and retry gestures separately.
 
 ## Contents and exports
 

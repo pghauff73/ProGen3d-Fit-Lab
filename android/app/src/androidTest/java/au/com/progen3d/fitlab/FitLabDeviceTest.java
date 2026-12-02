@@ -8,7 +8,10 @@ import android.net.Uri;
 import android.os.SystemClock;
 import android.view.ViewGroup;
 import android.webkit.WebView;
+import android.webkit.WebViewRenderProcess;
+import android.widget.Button;
 
+import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.json.JSONTokener;
@@ -55,17 +58,50 @@ public final class FitLabDeviceTest {
             value.set(raw);
             callback.countDown();
         }));
-        assertTrue("WebView JavaScript callback timed out", callback.await(10, TimeUnit.SECONDS));
+        // A cold WebView renderer on a CPU-emulated Android image can take a minute to start.
+        assertTrue("WebView JavaScript callback timed out", callback.await(2, TimeUnit.MINUTES));
         return new JSONTokener(value.get()).nextValue();
     }
 
     private void awaitCondition(String expression, String message) throws Exception {
-        long deadline = SystemClock.elapsedRealtime() + 120_000;
+        long deadline = SystemClock.elapsedRealtime() + TimeUnit.MINUTES.toMillis(5);
         do {
             if (Boolean.TRUE.equals(evaluate(expression))) return;
             SystemClock.sleep(200);
         } while (SystemClock.elapsedRealtime() < deadline);
         fail(message);
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
+    @android.annotation.TargetApi(29)
+    public void rendererTerminationWaitsForUserToReopenWorkspace() throws Exception {
+        awaitCondition("!!window.FitLabWorkspace", "The initial workspace did not load");
+        WebView old = web;
+        AtomicReference<WebViewRenderProcess> renderer = new AtomicReference<>();
+        instrumentation.runOnMainSync(() -> renderer.set(old.getWebViewRenderProcess()));
+        org.junit.Assume.assumeNotNull(renderer.get());
+        instrumentation.runOnMainSync(() -> assertTrue("Renderer did not terminate", renderer.get().terminate()));
+
+        AtomicReference<Button> retry = new AtomicReference<>();
+        long end = SystemClock.elapsedRealtime() + TimeUnit.MINUTES.toMillis(1);
+        while (retry.get() == null && SystemClock.elapsedRealtime() < end) {
+            instrumentation.runOnMainSync(() -> retry.set(activity.findViewById(R.id.reopen_workspace)));
+            if (retry.get() == null) SystemClock.sleep(100);
+        }
+        assertNotNull("The activity did not offer to reopen the workspace", retry.get());
+        instrumentation.runOnMainSync(() -> {
+            assertFalse(activity.isFinishing());
+            assertNull("The unusable WebView must be detached", old.getParent());
+            assertTrue(retry.get().isShown());
+            retry.get().performClick();
+            ViewGroup root = activity.findViewById(android.R.id.content);
+            assertTrue(root.getChildAt(0) instanceof WebView);
+            web = (WebView) root.getChildAt(0);
+            assertNotSame("Retry must use a fresh WebView", old, web);
+        });
+        awaitCondition("!!window.FitLabWorkspace && document.getElementById('viewportCanvas') !== null",
+                "The fresh WebView did not reopen the workspace");
     }
 
     @Test public void workspaceControlsStepInspectDockAndType() throws Exception {
@@ -190,7 +226,7 @@ public final class FitLabDeviceTest {
         try {
             evaluate("document.getElementById('exportGrammar').click(); true");
             byte[] expected = grammar.getBytes(StandardCharsets.UTF_8);
-            long end = SystemClock.elapsedRealtime() + 10_000;
+            long end = SystemClock.elapsedRealtime() + TimeUnit.MINUTES.toMillis(1);
             while (saved.length() != expected.length && SystemClock.elapsedRealtime() < end) {
                 SystemClock.sleep(40);
             }

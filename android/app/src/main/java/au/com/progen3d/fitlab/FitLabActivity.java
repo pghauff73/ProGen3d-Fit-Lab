@@ -5,12 +5,17 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -38,28 +43,54 @@ public final class FitLabActivity extends Activity {
             Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._ -]*\\.(?:json|p3d)");
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private WebView web;
+    private volatile LocalExports activeExports;
     private String pendingName;
     private File pendingFile;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        web = new WebView(this);
         int paper = Color.rgb(238, 245, 249);
-        web.setBackgroundColor(paper);
+        getWindow().setBackgroundDrawable(new ColorDrawable(paper));
         getWindow().setStatusBarColor(paper);
         getWindow().setNavigationBarColor(paper);
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        if (state != null) {
+            String remembered = state.getString("pendingFile");
+            if (remembered != null && remembered.matches("fitlab-export-[a-zA-Z0-9_-]+\\.utf8")) {
+                File file = new File(getCacheDir(), remembered);
+                if (file.isFile()) {
+                    pendingFile = file;
+                    pendingName = state.getString("pendingName");
+                }
+            }
+        }
+        if (state != null && state.getBoolean("awaitingWorkspaceRetry")) {
+            showWorkspaceRecovery();
+        } else {
+            openWorkspace();
+        }
+    }
+
+    private void showContent(View content) {
         if (Build.VERSION.SDK_INT >= 35) {
-            web.setOnApplyWindowInsetsListener((view, insets) -> {
+            content.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return insets;
             });
         }
-        setContentView(web);
+        setContentView(content);
+        content.requestApplyInsets();
+    }
+
+    private void openWorkspace() {
+        if (web != null || isFinishing() || isDestroyed()) return;
+        web = new WebView(this);
+        web.setBackgroundColor(Color.rgb(238, 245, 249));
+        showContent(web);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -68,6 +99,15 @@ public final class FitLabActivity extends Activity {
         settings.setBlockNetworkLoads(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (view == web) {
+                    disposeWorkspace();
+                    if (!isFinishing() && !isDestroyed()) showWorkspaceRecovery();
+                }
+                return true;
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return true;
@@ -80,17 +120,8 @@ public final class FitLabActivity extends Activity {
                         new ByteArrayInputStream(new byte[0]));
             }
         });
-        web.addJavascriptInterface(new LocalExports(), "FitLabAndroid");
-        if (state != null) {
-            String remembered = state.getString("pendingFile");
-            if (remembered != null && remembered.matches("fitlab-export-[a-zA-Z0-9_-]+\\.utf8")) {
-                File file = new File(getCacheDir(), remembered);
-                if (file.isFile()) {
-                    pendingFile = file;
-                    pendingName = state.getString("pendingName");
-                }
-            }
-        }
+        activeExports = new LocalExports();
+        web.addJavascriptInterface(activeExports, "FitLabAndroid");
         try (InputStream source = getAssets().open("workspace.html");
              ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
             copy(source, bytes);
@@ -101,12 +132,28 @@ public final class FitLabActivity extends Activity {
         }
     }
 
+    private void showWorkspaceRecovery() {
+        View recovery = getLayoutInflater().inflate(R.layout.workspace_recovery,
+                findViewById(android.R.id.content), false);
+        recovery.findViewById(R.id.reopen_workspace).setOnClickListener(button -> openWorkspace());
+        showContent(recovery);
+    }
+
+    private void disposeWorkspace() {
+        WebView old = web;
+        if (old == null) return;
+        activeExports = null;
+        web = null;
+        if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old);
+        old.destroy();
+    }
+
     public final class LocalExports {
         @JavascriptInterface
         public boolean saveText(String name, String text) {
             if (name == null || text == null || !EXPORT_NAME.matcher(name).matches()) return false;
             synchronized (FitLabActivity.this) {
-                if (pendingFile != null || isFinishing() || isDestroyed()) return false;
+                if (activeExports != this || pendingFile != null || isFinishing() || isDestroyed()) return false;
                 try {
                     pendingFile = File.createTempFile("fitlab-export-", ".utf8", getCacheDir());
                     pendingName = name;
@@ -141,6 +188,7 @@ public final class FitLabActivity extends Activity {
     @Override
     protected synchronized void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putBoolean("awaitingWorkspaceRetry", web == null);
         if (pendingFile != null) {
             state.putString("pendingFile", pendingFile.getName());
             state.putString("pendingName", pendingName);
@@ -179,7 +227,7 @@ public final class FitLabActivity extends Activity {
                 file.delete();
             }
             final String notice = message;
-            runOnUiThread(() -> Toast.makeText(app, notice, Toast.LENGTH_SHORT).show());
+            new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(app, notice, Toast.LENGTH_SHORT).show());
         });
     }
 
@@ -199,10 +247,7 @@ public final class FitLabActivity extends Activity {
     protected void onDestroy() {
         writer.shutdown();
         if (isFinishing()) clearPending();
-        if (web != null) {
-            web.removeJavascriptInterface("FitLabAndroid");
-            web.destroy();
-        }
+        disposeWorkspace();
         super.onDestroy();
     }
 }

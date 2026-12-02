@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workspace_stopped">Workspace stopped</string>
+    <string name="workspace_retry_explanation">The renderer stopped and the current fit was interrupted. Reopen the workspace to recalculate the six bundled views from the starting grammar. Any unsaved edits will need to be entered again.</string>
+    <string name="workspace_reopen">Reopen workspace</string>
+</resources>
