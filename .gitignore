@@ -2,3 +2,13 @@ __pycache__/
 *.pyc
 /Pixel-Field-for-Microsoft-Edge.html
 /pixel-field-source.zip
+
+# Local signing credentials and issued licences must never ship.
+*.pem
+*.p8
+*.p12
+*.jks
+*.keystore
+*.lic
+Fit-Lab-????????????????.txt
+*private-kit*

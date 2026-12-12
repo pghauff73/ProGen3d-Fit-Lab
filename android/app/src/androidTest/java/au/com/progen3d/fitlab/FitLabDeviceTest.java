@@ -22,6 +22,8 @@ import org.json.JSONTokener;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.Rule;
+import org.junit.rules.TestName;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -39,7 +41,9 @@ public final class FitLabDeviceTest {
     private Activity activity;
     private WebView web;
 
-    @Before public void launchWorkspace() {
+    @Rule public final TestName method = new TestName();
+
+    @Before public void launchWorkspace() throws Exception {
         instrumentation = InstrumentationRegistry.getInstrumentation();
         Intent intent = new Intent(instrumentation.getTargetContext(), FitLabActivity.class)
                 .setAction(Intent.ACTION_MAIN)
@@ -50,6 +54,27 @@ public final class FitLabDeviceTest {
             ViewGroup root = activity.findViewById(android.R.id.content);
             web = (WebView) root.getChildAt(0);
         });
+        awaitCondition("!!(document.querySelector('#flActivation[open]') || window.FitLabStore)",
+                "No activation screen or workspace loaded");
+        if (!method.getMethodName().equals("activationControlsNativeAccess")) {
+            assumeTrue("Activate the installed APK before running the unlocked workspace tests.",
+                    Boolean.TRUE.equals(evaluate("!!window.FitLabStore")));
+        }
+    }
+
+    @Test public void activationControlsNativeAccess() throws Exception {
+        String token = activity.getSharedPreferences("activation", Activity.MODE_PRIVATE)
+                .getString("license", "");
+        if (LicenseVerifier.expiry(token, BuildConfig.ACTIVATION_SPKI, System.currentTimeMillis()) < 0) {
+            assertEquals(Boolean.TRUE, evaluate("!!document.querySelector('#flActivation[open]')"
+                    + " && !document.getElementById('projectApp') && !window.FitLabStore"
+                    + " && !window.FitLabFlow && !window.FitLabNative && !window.FitLabPatchPhotos"
+                    + " && !window.FitLabLegStudy && !window.FitLabAndroid"
+                    + " && !FitLabLicense.store('invalid')"));
+        } else {
+            assertEquals(Boolean.TRUE, evaluate("!!window.FitLabStore && !!window.FitLabAndroid"
+                    + " && !!window.FitLabFlow && !document.querySelector('#flActivation[open]')"));
+        }
     }
 
     @After public void closeWorkspace() {

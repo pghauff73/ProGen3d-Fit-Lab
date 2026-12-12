@@ -5,6 +5,7 @@ Native source-pixel arithmetic is covered separately by the JVM and device fixtu
 """
 import os
 from pathlib import Path
+from activation_fixture import activated_workspace
 
 from playwright.sync_api import sync_playwright
 
@@ -91,15 +92,18 @@ window.FitLabFlow={cancel(){},submit(text){
 def run(browser):
     url = "http://localhost/workspace"
     page = browser.new_page(viewport={"width": 393, "height": 810})
-    page.route(url,lambda route:route.fulfill(content_type="text/html",body=ASSET.read_bytes()))
+    response=activated_workspace(page,ASSET)
+    page.route(url,lambda route:route.fulfill(content_type="text/html",body=response))
     page.goto(url)
+    page.wait_for_selector("#projectSample")
     assert page.locator("#flowHome").is_hidden()
     page.close()
     page = browser.new_page(viewport={"width": 393, "height": 810})
     errors = []
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.add_init_script(MOCK)
-    page.route(url,lambda route:route.fulfill(content_type="text/html",body=ASSET.read_bytes()))
+    response=activated_workspace(page,ASSET)
+    page.route(url,lambda route:route.fulfill(content_type="text/html",body=response))
     page.goto(url)
     by_id = lambda key: page.locator("#" + key)
     by_id("flowHome").click()

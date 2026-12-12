@@ -7,13 +7,15 @@
 <title>Pixel Field · RGB Distance Explorer</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css">
-<script type="module" src="./app.js"></script>
 </head>
 <body>
+<noscript>Enable JavaScript to activate Pixel Field.</noscript>
+<template id="licensedContent" data-product="Pixel Field">
 <header class="site-header">
   <div class="header-inner">
     <a class="brand" href="./" aria-label="Pixel Field home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Pixel Field</a>
     <div class="image-actions">
+      <button id="manageActivation" class="outline-button" type="button">Activation</button>
       <button id="chair-example" class="outline-button" type="button">Chair seam</button>
       <label class="upload-button"><span aria-hidden="true">↑</span> Load image<input id="file-input" type="file" accept="image/*"></label>
     </div>
@@ -362,5 +364,8 @@
     </details>
   </section>
 </main>
+<script type="module" src="./app.js"></script>
+</template>
+<script src="./activation.js"></script>
 </body>
 </html>

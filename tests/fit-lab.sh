@@ -26,7 +26,8 @@ c++ -std=c++17 screen-array/tests/curve-visibility.cpp -o "$temp/visibility"
 )
 python3 android/workspace/assemble.py --sync
 git diff --exit-code -- android/workspace/lab-assets.js android/app/src/main/assets/workspace.html screen-array/examples/automatic-chair
-for test in field photo curves examples pixel-workspace studio reference; do
+python3 pixel-field/build.py
+for test in activation field photo curves examples pixel-workspace studio reference; do
     python3 "android/tests/$test-browser.py"
 done
 for test in android/tests/java/test-*.sh; do bash "$test"; done

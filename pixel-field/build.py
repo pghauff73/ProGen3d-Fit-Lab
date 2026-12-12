@@ -60,12 +60,12 @@ script = f'''"use strict";
 '''
 assert '</script' not in script.lower() and '</style' not in css.lower()
 html = replace_once(html, '<link rel="stylesheet" href="./style.css">', '<style>\n' + css + '</style>')
-html = replace_once(html, '<script type="module" src="./app.js"></script>\n', '')
+html = replace_once(html, '<script type="module" src="./app.js"></script>', '<script>\n' + script + '</script>')
 html = replace_once(html, '<a class="brand" href="./"', '<a class="brand" href="#"')
-html = replace_once(html, '</body>', '<script>\n' + script + '</script>\n</body>')
+html = replace_once(html, '<script src="./activation.js"></script>', '<script>\n' + (source/'activation.js').read_text() + '</script>')
 if __name__ == '__main__':
     (workspace / 'Pixel-Field-for-Microsoft-Edge.html').write_text(html)
-    files = ('index.html','material.js','material-ui.js','chair-profiles.js','noise.js','noise-ui.js','style.css','app.js','distance.js','curvature.js','viewer.js','build.py','ridge.test.mjs','ridge.js','bottom.js','alpine-lake.jpg','winthrop.webp')
+    files = ('index.html','activation.js','material.js','material-ui.js','chair-profiles.js','noise.js','noise-ui.js','style.css','app.js','distance.js','curvature.js','viewer.js','build.py','ridge.test.mjs','ridge.js','bottom.js','alpine-lake.jpg','winthrop.webp')
     with ZipFile(workspace/'pixel-field-source.zip','w',ZIP_DEFLATED) as z:
         for name in files:
             z.write(source/name,'pixel-field/'+name)

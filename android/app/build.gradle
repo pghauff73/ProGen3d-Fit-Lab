@@ -18,6 +18,9 @@ def copyChairLegPhotos = tasks.register('copyChairLegPhotos', Sync) {
     into layout.buildDirectory.dir('generated/chairLegPhotoAssets')
 }
 
+def activationSource = rootProject.file('../pixel-field/activation.js')
+def activationKey = (activationSource.getText('UTF-8') =~ /const publicKey = '([A-Za-z0-9+\/=]+)'/)[0][1]
+
 android {
     namespace 'au.com.progen3d.fitlab'
     compileSdk 35
@@ -37,8 +40,9 @@ android {
         minSdk 26
         targetSdk 35
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-        versionCode 9
-        versionName '0.8.0'
+        versionCode 10
+        versionName '0.9.0'
+        buildConfigField 'String', 'ACTIVATION_SPKI', '"'+activationKey+'"'
         buildConfigField 'boolean', 'NATIVE_SCREEN_ARRAY', nativeEnabled.toString()
         if (nativeEnabled) {
             ndk { abiFilters 'arm64-v8a' }
@@ -69,11 +73,11 @@ def packagedWorkspace = file('src/main/assets/workspace.html')
 def verifyWorkspaceAsset = tasks.register('verifyWorkspaceAsset') {
     group = 'verification'
     description = 'Check that the Android asset matches the editable Fit Lab workspace.'
-    inputs.files(fileTree(workspaceDir) { include 'index.tpl', '*.js', '*.css' }, packagedWorkspace)
+    inputs.files(fileTree(workspaceDir) { include 'index.tpl', '*.js', '*.css' }, activationSource, packagedWorkspace)
     doLast {
         def template = new File(workspaceDir, 'index.tpl').getText('UTF-8')
         def expanded = template.replaceAll(/\/\* @include ([a-zA-Z0-9_-]+\.(?:js|css)) \*\//) { marker, filename ->
-            new File(workspaceDir, filename).getText('UTF-8')
+            (filename == 'activation.js' ? activationSource : new File(workspaceDir, filename)).getText('UTF-8')
         }
         if (!java.util.Arrays.equals(expanded.getBytes('UTF-8'), packagedWorkspace.bytes)) {
             throw new GradleException('Stale workspace.html. From android/ run python workspace/assemble.py --sync.')

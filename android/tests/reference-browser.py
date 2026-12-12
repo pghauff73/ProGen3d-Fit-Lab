@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+from activation_fixture import activated_workspace
 
 from PIL import Image
 from playwright.sync_api import sync_playwright
@@ -15,7 +16,8 @@ with sync_playwright() as pw:
     errors = []
     page.on('pageerror',lambda e: errors.append(str(e)))
     page.on('console',lambda m: errors.append(m.text[:1200]) if m.type=='error' or 'GL_INVALID' in m.text else None)
-    page.route('http://localhost/workspace',lambda route:route.fulfill(content_type='text/html',body=asset.read_bytes()))
+    response=activated_workspace(page,asset)
+    page.route('http://localhost/workspace',lambda route:route.fulfill(content_type='text/html',body=response))
     page.goto('http://localhost/workspace')
     page.on('pageerror',lambda e:print('Error',str(e)[:300],flush=True))
     page.click('#studioHome')
