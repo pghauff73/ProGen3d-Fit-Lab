@@ -2727,6 +2727,77 @@ self.onmessage = ({data}) => {
   scope.FitLabChair={defaults,ranges,parts,presetYaw,parameters,geometry,grammar,obj,cameraFromOrbit,makeProjector,raster,mask,score,fit,landmarks};
 })(globalThis);
 </script>
+<script>/* Only measurement data crosses the project boundary. Images stay in the local photo store. */
+((root)=>{
+  'use strict';
+  const version='fitlab-pixel-field/v1';
+  const sizes=[3,5,7,9,13,17];
+  const methods=['sum','difference','area_sum','area_y_minus_x','area_median_sum','signed_x_mean','signed_x_median','x','y','radial'];
+  function requireValue(ok){if(!ok)throw Error('Invalid or incompatible Pixel Field data.');}
+  function numeric(n,min=-1e9,max=1e9){
+    requireValue(Number.isFinite(n)&&n>=min&&n<=max);
+    return n;
+  }
+  function index(n,lo,hi){requireValue(Number.isInteger(n));return numeric(n,lo,hi)}
+  function settings(a){
+    requireValue(Array.isArray(a)&&a.length===13&&methods.includes(a[0]));
+    for(const i of [1,2,3,5])requireValue(typeof a[i]==='boolean');
+    requireValue(['2','3'].includes(a[6]));
+    for(const i of [7,8,9])requireValue(['1','-1'].includes(a[i]));
+    for(const i of [4,10,11,12]){
+      requireValue(typeof a[i]==='string' && a[i].length<=32);
+      numeric(Number(a[i]));
+    }
+    return [...a];
+  }
+  function source(view){
+    const swap=view.orientation>=5 && view.orientation<=8;
+    return {id:view.id,hash:view.originalHash||null,
+      width:swap?view.sourceHeight:view.sourceWidth,height:swap?view.sourceWidth:view.sourceHeight};
+  }
+  function parse(record,view){
+    const s=source(view);
+    requireValue(record?.version===version && record.source?.id===s.id && record.source.hash===s.hash &&
+      record.source.width===s.width && record.source.height===s.height);
+    index(s.width,1,100000);index(s.height,1,100000);
+    function grid(p){
+      requireValue(sizes.includes(p?.size));
+      return {x:numeric(p.x,0,s.width-1),y:numeric(p.y,0,s.height-1),angle:numeric(p.angle),size:p.size,settings:settings(p.settings)};
+    }
+    requireValue(Array.isArray(record.trace)&&record.trace.length<=4096);
+    const trace=record.trace.map((p,i)=>{
+      const q=grid(p);
+      for(const k of ['tx','ty','z','dz','rms','lateral','stride','offset','tilt','flatRms','straightRms','radius']){
+        if(p[k]!=null)q[k]=numeric(p[k]);
+      }
+      requireValue(Math.abs(Math.hypot(q.tx,q.ty)-1)<1e-4 && q.rms>=0 && Number.isFinite(q.z) && Number.isFinite(q.dz));
+      return {...q,parent:index(p.parent,-1,i-1),support:index(p.support,1,64),guarded:!!p.guarded,autoRadius:!!p.autoRadius,radius:q.radius??null};
+    });
+    return {version,source:s,revision:index(record.revision,0,1e9),grid:grid(record.grid),trace,
+      active:index(record.active,-1,trace.length-1),autoRadius:!!record.autoRadius,
+      bottom:record.bottom==='plane'?'plane':'quadratic',surface:record.surface==='curved'?'curved':'transformed'};
+  }
+  function pack(project){
+    return {version,views:project.views.filter(v=>v.pixelField).map(v=>parse(v.pixelField,v))};
+  }
+  function restore(project,json){
+    requireValue(typeof json==='string'&&json.length<=8_000_000);
+    const data=JSON.parse(json);
+    requireValue(data?.version===version&&Array.isArray(data.views)&&data.views.length>0&&data.views.length<=project.views.length);
+    const edits=new Map();
+    for(const record of data.views){
+      const v=project.views.find(p=>p.id===record?.source?.id);
+      requireValue(v&&!edits.has(v.id));
+      const next=parse(record,v);
+      next.revision=(v.pixelField?.revision||0)+1;
+      edits.set(v.id,next);
+    }
+    // Validate the entire file before replacing any records.
+    return project.views.map(v=>edits.has(v.id)?{...v,pixelField:edits.get(v.id)}:v);
+  }
+  root.FitLabFields={version,parse,pack,restore,source};
+})(globalThis);
+</script>
 <script>/* The WebView origin keeps project metadata and durable derived image previews. */
 (() => {
   'use strict';
@@ -6947,7 +7018,7 @@ varying vec3 surfaceNormal;
   }
   function photoItem(entry,index,extra={}){
     return {id:crypto.randomUUID(),name:entry.name||names[index%6],url:entry.url,
-      originalHash:entry.originalHash||null,originalBytes:entry.originalBytes||null,
+      originalFile:entry.originalFile||null,originalHash:entry.originalHash||null,originalBytes:entry.originalBytes||null,
       orientation:entry.orientation||1,sourceWidth:entry.sourceWidth||null,sourceHeight:entry.sourceHeight||null,
       previewWidth:entry.previewWidth||null,previewHeight:entry.previewHeight||null,
       role:'fit',orbit:defaultOrbit(index),outline:[],occlusion:[],landmarks:[],...extra};
@@ -7093,7 +7164,9 @@ varying vec3 surfaceNormal;
         const canvas=document.createElement('canvas'),ratio=Math.min(1,1200/Math.max(image.naturalHeight,image.naturalWidth));
         canvas.width=Math.round(image.naturalWidth*ratio);canvas.height=Math.round(image.naturalHeight*ratio);
         const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,canvas.width,canvas.height);
-        window.FitLabProjectPhoto({name:file.name,url:canvas.toDataURL('image/jpeg',.86),sourceWidth:image.naturalWidth,sourceHeight:image.naturalHeight,
+        const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+        const originalHash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+        window.FitLabProjectPhoto({name:file.name,originalHash,originalFile:file,url:canvas.toDataURL('image/jpeg',.86),sourceWidth:image.naturalWidth,sourceHeight:image.naturalHeight,
           previewWidth:canvas.width,previewHeight:canvas.height});
       }catch{failed++;}finally{URL.revokeObjectURL(objectURL);}
     }
@@ -8271,6 +8344,8 @@ varying vec3 surfaceNormal;
     const text=(name,data,type='text/plain')=>({name:stem+name,data,type});
     const obj=text('.obj',chair.obj(mesh)),grammar=text('.p3d',chair.grammar(result.params,result.scale,sourceLight));
     const items=[['OBJ mesh',obj],['P3D grammar',grammar]];
+    const fields=FitLabFields.pack(p);
+    if(fields.views.length)items.push(['Pixel Field records',text('-fields.json',JSON.stringify(fields),'application/json')]);
     if(result.nativeRawReport)items.push(['Native screen-array JSON',text('-native.json',result.nativeRawReport,'application/json')]);
     if(result.textureValidation){
       items.push(['Native fixed-albedo comparison',text('-fixed-albedo.json',result.textureValidation.fixedRawReport,'application/json')]);
@@ -8369,6 +8444,18 @@ varying vec3 surfaceNormal;
   };
   // The source inspector stores evidence on the original view and publishes
   // explicitly accepted outlines through the normal project invalidation path.
+  window.FitLabFieldProject={
+    current:()=>session.project,
+    selected:()=>session.view,
+    save:remember,
+    async edit(project,changes){
+      if(!project||project!==session.project)return false;
+      const next={...project,...changes};
+      if(!await remember(next))return false;
+      Object.assign(project,next);
+      return true;
+    }
+  };
   window.FitLabFlowProject={
     context(){
       const project=session.project;

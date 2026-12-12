@@ -74,7 +74,7 @@
   }
   function photoItem(entry,index,extra={}){
     return {id:crypto.randomUUID(),name:entry.name||names[index%6],url:entry.url,
-      originalHash:entry.originalHash||null,originalBytes:entry.originalBytes||null,
+      originalFile:entry.originalFile||null,originalHash:entry.originalHash||null,originalBytes:entry.originalBytes||null,
       orientation:entry.orientation||1,sourceWidth:entry.sourceWidth||null,sourceHeight:entry.sourceHeight||null,
       previewWidth:entry.previewWidth||null,previewHeight:entry.previewHeight||null,
       role:'fit',orbit:defaultOrbit(index),outline:[],occlusion:[],landmarks:[],...extra};
@@ -220,7 +220,9 @@
         const canvas=document.createElement('canvas'),ratio=Math.min(1,1200/Math.max(image.naturalHeight,image.naturalWidth));
         canvas.width=Math.round(image.naturalWidth*ratio);canvas.height=Math.round(image.naturalHeight*ratio);
         const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,canvas.width,canvas.height);
-        window.FitLabProjectPhoto({name:file.name,url:canvas.toDataURL('image/jpeg',.86),sourceWidth:image.naturalWidth,sourceHeight:image.naturalHeight,
+        const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+        const originalHash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+        window.FitLabProjectPhoto({name:file.name,originalHash,originalFile:file,url:canvas.toDataURL('image/jpeg',.86),sourceWidth:image.naturalWidth,sourceHeight:image.naturalHeight,
           previewWidth:canvas.width,previewHeight:canvas.height});
       }catch{failed++;}finally{URL.revokeObjectURL(objectURL);}
     }
@@ -1398,6 +1400,8 @@
     const text=(name,data,type='text/plain')=>({name:stem+name,data,type});
     const obj=text('.obj',chair.obj(mesh)),grammar=text('.p3d',chair.grammar(result.params,result.scale,sourceLight));
     const items=[['OBJ mesh',obj],['P3D grammar',grammar]];
+    const fields=FitLabFields.pack(p);
+    if(fields.views.length)items.push(['Pixel Field records',text('-fields.json',JSON.stringify(fields),'application/json')]);
     if(result.nativeRawReport)items.push(['Native screen-array JSON',text('-native.json',result.nativeRawReport,'application/json')]);
     if(result.textureValidation){
       items.push(['Native fixed-albedo comparison',text('-fixed-albedo.json',result.textureValidation.fixedRawReport,'application/json')]);
@@ -1496,6 +1500,18 @@
   };
   // The source inspector stores evidence on the original view and publishes
   // explicitly accepted outlines through the normal project invalidation path.
+  window.FitLabFieldProject={
+    current:()=>session.project,
+    selected:()=>session.view,
+    save:remember,
+    async edit(project,changes){
+      if(!project||project!==session.project)return false;
+      const next={...project,...changes};
+      if(!await remember(next))return false;
+      Object.assign(project,next);
+      return true;
+    }
+  };
   window.FitLabFlowProject={
     context(){
       const project=session.project;
