@@ -56,6 +56,7 @@ public final class FitLabActivity extends Activity {
     private WebView web;
     private volatile LocalExports activeExports;
     private volatile NativeFits activeNativeFits;
+    private OpenAIConnection ai;
     private ChairLegStudyBridge legStudy;
     private PixelStudyBridge pixelStudy;
     private volatile PatchPhotos activePatchPhotos;
@@ -124,7 +125,7 @@ public final class FitLabActivity extends Activity {
             return;
         }
         handlingBack = true;
-        current.evaluateJavascript("Boolean(window.FitLabCloseStudio?.() || window.FitLabCloseExample?.() || window.FitLabCloseCurves?.() || window.FitLabCloseField?.() || window.FitLabCloseFlow?.() || window.FitLabCloseLegStudy?.() || window.FitLabProjectBack?.())", value -> {
+        current.evaluateJavascript("Boolean(window.FitLabCloseAI?.() || window.FitLabCloseStudio?.() || window.FitLabCloseExample?.() || window.FitLabCloseCurves?.() || window.FitLabCloseField?.() || window.FitLabCloseFlow?.() || window.FitLabCloseLegStudy?.() || window.FitLabProjectBack?.())", value -> {
             handlingBack = false;
             if (!Boolean.parseBoolean(value)) FitLabActivity.super.onBackPressed();
         });
@@ -133,7 +134,7 @@ public final class FitLabActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        int paper = Color.rgb(238, 245, 249);
+        int paper = Color.WHITE;
         getWindow().setBackgroundDrawable(new ColorDrawable(paper));
         getWindow().setStatusBarColor(paper);
         getWindow().setNavigationBarColor(paper);
@@ -173,7 +174,7 @@ public final class FitLabActivity extends Activity {
     private void openWorkspace() {
         if (web != null || isFinishing() || isDestroyed()) return;
         web = new WebView(this);
-        web.setBackgroundColor(Color.rgb(238, 245, 249));
+        web.setBackgroundColor(Color.WHITE);
         showContent(web);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -222,6 +223,8 @@ public final class FitLabActivity extends Activity {
     }
 
     private void attachWorkspaceBridges() {
+        ai = new OpenAIConnection(web);
+        web.addJavascriptInterface(ai, "FitLabOpenAI");
         activeExports = new LocalExports();
         web.addJavascriptInterface(activeExports, "FitLabAndroid");
         activePatchPhotos = new PatchPhotos();
@@ -249,6 +252,7 @@ public final class FitLabActivity extends Activity {
         licenseUntil = -1;
         WebView old = web;
         if (old == null) return;
+        if (ai != null) { ai.close(); ai = null; }
         if (pixelStudy != null) {
             pixelStudy.close();
             pixelStudy = null;

@@ -121,7 +121,7 @@ function create(canvas,onStatus) {
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(mesh.triangles.flatMap(face=>face.v.flatMap(i=>mesh.vertices[i])),3));
     geometry.computeVertexNormals();
-    const material=overlay?new THREE.MeshBasicMaterial({color:0x32deed,wireframe:true,transparent:true,opacity:options.opacity}):meshMaterial(options.placement);
+    const material=overlay?new THREE.MeshBasicMaterial({color:0x1b47ff,wireframe:true,transparent:true,opacity:options.opacity}):meshMaterial(options.placement);
     material.wireframe=overlay||options.wireframe;
     object=new THREE.Mesh(geometry,material);object.castShadow=!overlay;object.receiveShadow=!overlay;scene.add(object);
     floor.visible=!overlay;controls.enabled=!overlay;

@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111719"><meta name="color-scheme" content="dark"><title>ProGen3D Fit Lab · Live workspace</title>
-<style>/* @include studio.css */</style><style>/* @include field.css */</style><style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style><style>/* @include flow.css */</style><style>/* @include production.css */</style></head><body>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><meta name="color-scheme" content="dark"><title>ProGen3D Fit Lab · Live workspace</title>
+<style>/* @include studio.css */</style><style>/* @include field.css */</style><style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style><style>/* @include flow.css */</style><style>/* @include production.css */</style><style>/* @include blueprint.css */</style></head><body>
 <noscript>Enable JavaScript to activate ProGen3D Fit Lab.</noscript>
 <template id="licensedContent" data-product="Fit Lab">
 <header class="brandbar"><div class="brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="m16 2 12 7v14l-12 7-12-7V9zM4 9l12 7 12-7M16 16v14M10 5.5l12 7"/></svg></div><h1>ProGen3D <strong>Fit Lab</strong></h1><span class="headerfile">Chair.p3d</span><span class="status" id="status"><i></i><span>Ready</span></span></header>
@@ -44,10 +44,11 @@
 <noscript>This workspace needs JavaScript to calculate and display the fit.</noscript>
 <script>/* @include engine.js */</script><script>/* @include panels.js */</script><script>/* @include electro.js */</script><script>/* @include app.js */</script><script>/* @include patch-fit.js */</script><script>/* @include patch-ui.js */</script><section id="projectApp" aria-label="Fit Lab projects">
  <header class="project-header">
-  <button id="projectHome" class="project-plain" aria-label="Back to projects" hidden>←</button>
-  <div class="project-logo" aria-hidden="true"><span></span></div>
-  <div class="project-brand"><strong>ProGen3D Fit Lab</strong><span id="projectTitle">Projects</span></div>
-  <button id="projectStudies" class="project-plain">Studies</button>
+  <button id="projectHome" aria-label="Back to projects" hidden><i data-icon="back"></i></button>
+  <div id="wordmark"><i data-icon="cube"></i><strong>ProGen3D <em>Fit Lab</em></strong></div>
+  <strong id="projectTitle"></strong>
+  <button id="headAI" data-ask aria-label="Ask Fit Lab AI"><i data-icon="ai"></i></button>
+  <button data-settings aria-label="Settings"><i data-icon="sliders"></i></button>
  </header>
  <dialog id="flowDialog" aria-labelledby="flowTitle">
   <header class="project-section-head"><div><h2 id="flowTitle">Connected pixels</h2><p id="flowSourceDetails"></p></div><button id="flowClose" autofocus>Close</button></header>
@@ -75,40 +76,38 @@
  </dialog>
  <main id="projectContent" class="project-content">
   <section id="projectListScreen" class="project-page">
-   <section class="production-hero">
-    <div><small>PHOTO TO 3D  /  CHAIR</small>
-     <h1>Fit a chair from photos</h1>
-     <p>Start with two or more angles. Keep the whole chair in view against a plain background.</p>
-     <button id="quickPhotos">＋ Add photos</button>
-    </div>
-    <svg viewBox="0 0 170 195" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-width="1.6">
-     <g stroke="#71bfb7" opacity=".45"><path d="M5 142l88-30 72 32-87 38zM17 154l100-37M48 170l100-42M27 132l80 38M62 120l78 36"/></g>
-     <g stroke="#b5faf0" fill="#1b6266"><path d="M20 92v49l5 2 3-48m56 18-1 54-5-1-3-55m68-22-3 52-5 2-3-48M81 82v48l-5 2-3-50"/>
-     <path d="M20 85l60-17 66 18v9l-68 25-58-26z"/><path fill="#3c8887" d="M20 85l61-18 65 19-68 24z"/>
-     <path d="M81 70L70 12l8-2 68 12 9 6-9 58z"/><path fill="#36928c" d="M81 70L70 12l74 16 2 58z"/>
-     <path d="M144 28l11 0M78 110v10M48 97l65-21m-62-1 61 23m-5-78 6 56M76 41l69 17" fill="none" stroke-opacity=".6"/></g>
-     <g fill="#ffcc83"><circle cx="20" cy="85" r="3"/><circle cx="78" cy="110" r="3"/><circle cx="146" cy="86" r="3"/><circle cx="70" cy="12" r="3"/><circle cx="144" cy="28" r="3"/></g>
-    </svg>
-   </section>
-   <div class="project-actions">
-    <button id="projectNew">Blank project</button>
-    <button id="grammarHome">Grammar editor</button>
-    <button id="projectSample">Open sample</button>
-    <button id="manageActivation">Activation</button>
-    <button id="flowHome" hidden>Inspect connected pixels</button>
-    <button id="legStudyHome" hidden>Match bundled chair legs</button>
+   <div id="startPane">
+    <section class="production-hero">
+     <h1>Photos<br>to 3D</h1>
+     <p>Start with 2–8 views</p>
+     <button id="quickPhotos" class="project-primary"><i data-icon="plus"></i>Add photos</button>
+    </section>
+    <button id="askHome" data-ask><i data-icon="ai"></i>Ask Fit Lab AI<i data-icon="arrow"></i></button>
    </div>
-   <h2>On this device</h2>
-   <div id="projectCards" class="project-cards"></div>
-   <section class="examples" aria-labelledby="examplesLabel">
+   <section id="homeLibrary">
+    <div class="section-line"><h2>Projects</h2><button id="projectNew" class="project-primary" aria-label="New blank project"><i data-icon="plus"></i></button></div>
+    <div id="projectCards" class="project-cards"></div>
+    <button id="projectSample" aria-label="Open sample"><img alt="" id="sampleThumb"><span><b>Dining chair</b><small><i data-icon="image"></i>5 photos · Sample</small></span><i data-icon="arrow"></i></button>
+   </section>
+   <section id="homeTools">
+    <h2>Tools</h2>
+    <div class="tools-grid">
+     <button id="fieldHome"><i data-icon="field"></i>Pixel Field</button>
+     <button id="projectStudies"><i data-icon="stack"></i>Screen-array</button>
+     <button id="grammarHome"><i data-icon="nodes"></i>Grammar</button>
+     <button id="studioHome"><i data-icon="cube"></i>3D Studio</button>
+    </div>
+   </section>
+   <section id="homeMore" class="examples" aria-labelledby="examplesLabel">
     <h2 id="examplesLabel">Offline examples</h2>
     <div class="example-choices">
-      <button id="studioHome"><b>Rendering studio</b><span>HDR calibration · path tracing</span></button>
       <button id="curveHome"><b>Dining chair</b><span>Auto fit 3D curves · 10 views</span></button>
-      <button id="fieldHome"><b>Pixel Field</b><span>Measure seams · predict noise</span></button>
       <button id="clockHome"><b>Orange clock</b><span>Set the time · play the recorded tick</span></button>
       <button id="tableHome"><b>Pedestal table</b><span>Match 18 views · adjust the model</span></button>
+      <button id="flowHome" hidden>Inspect connected pixels</button>
+      <button id="legStudyHome" hidden>Match bundled chair legs</button>
     </div>
+    <button id="manageActivation">Activation</button>
    </section>
   </section>
   <section id="projectEditorScreen" class="project-editor" hidden>
@@ -116,7 +115,7 @@
     <nav id="productionTrack" aria-label="Project workflow">
      <button data-page="photos">Photos</button><button data-page="review">Fit</button>
      <button data-page="result">Result</button><button id="stepGrammar">Grammar</button>
-     <button id="stepMotion">Motion</button><i aria-hidden="true">➜</i>
+     <button id="stepMotion">Motion</button><i aria-hidden="true">▼</i>
     </nav>
     <div class="production-info">
      <details id="productionReport"><summary id="productionState"></summary><div id="productionLog"></div></details>
@@ -161,6 +160,11 @@
      <div id="projectAsidePhoto" class="project-stage project-side-photo" hidden><img id="projectSideImage" alt="Photo at the same camera angle"></div>
     </div>
     <div id="projectFilmstrip" class="project-strip" aria-label="Photo views"></div>
+    <section id="overlapCard" hidden>
+     <h2>Fit results</h2>
+     <div id="overlapRing"><b></b><span>overlap</span></div>
+     <div id="fitCheck"><strong></strong><p></p></div>
+    </section>
     <div id="projectEvent" class="project-event" role="status" aria-live="polite"></div>
     <section id="projectReviewTools" class="project-panel">
      <div class="project-section-head">
@@ -192,7 +196,7 @@
     <section id="projectResultTools" class="project-panel" hidden>
      <div class="project-section-head">
       <div><h2 id="projectResultTitle">Accepted result</h2><p id="projectResultText"></p></div>
-      <div class="project-actions"><button id="curveResult">Auto fit curves</button><button id="projectAccept" class="project-primary" hidden>Accept fit</button><button id="projectExportOpen" class="project-primary">Export</button></div>
+      <div class="project-actions"><button id="curveResult">Auto fit curves</button></div>
      </div>
      <div class="project-actions"><button id="editGrammar" class="project-primary">Edit grammar</button><button id="editMotion">Motion preview</button><button id="fieldResult">Pixel Field</button></div>
      <label class="project-check" id="followCurveLabel" hidden><input type="checkbox" id="followCurves"> Fit Bézier edges after acceptance</label>
@@ -242,6 +246,67 @@
    </div>
   </section>
  </main>
+ <nav aria-label="Main" id="mainDock">
+  <button id="dockHome" aria-pressed="true"><i data-icon="home"></i>Home</button>
+  <button id="dockProjects"><i data-icon="folder"></i>Projects</button>
+  <button data-ask><i data-icon="ai"></i>AI</button>
+  <button data-settings><i data-icon="gear"></i>Settings</button>
+ </nav>
+ <div id="resultDock" hidden>
+  <button id="projectAccept" class="project-primary" hidden>Accept fit</button>
+  <button id="projectExportOpen" class="project-primary">Export</button>
+  <button data-ask><i data-icon="ai"></i>Ask AI</button>
+ </div>
+ <dialog id="aiDialog" aria-labelledby="aiTitle" class="ai-layer">
+  <div class="ai-layout">
+   <header><button id="aiClose" aria-label="Close AI"><i data-icon="close"></i></button><i data-icon="ai"></i><h2 id="aiTitle">Fit Lab AI</h2><button data-settings aria-label="AI settings"><i data-icon="gear"></i></button></header>
+   <div class="ai-tabs"><button id="aiChat" aria-pressed="true">Assistant</button><button id="aiImage">Create image</button></div>
+   <div id="aiContext"><i data-icon="folder"></i><span id="aiProject"></span><button id="aiReset">Clear</button></div>
+   <div id="aiScroll">
+    <section id="aiWelcome">
+     <i data-icon="ai"></i><h3>What would you like to do?</h3>
+     <button data-general data-prompt="What photos should I take to fit a chair accurately?"><i data-icon="image"></i>Plan the photos<i data-icon="arrow"></i></button>
+     <button data-general data-prompt="Explain how to make a P3D grammar from my photos in Fit Lab."><i data-icon="cube"></i>Explain the workflow<i data-icon="arrow"></i></button>
+     <button data-general data-prompt="Help me write an image prompt for a new dining chair."><i data-icon="ai"></i>Draft an image prompt<i data-icon="arrow"></i></button>
+     <button data-prompt="Explain this fit. Compare fit views and holdouts and tell me what to check."><i data-icon="info"></i>Explain this fit<i data-icon="arrow"></i></button>
+     <button data-prompt="Improve the geometry by running the automatic fit and comparing the five searches."><i data-icon="cube"></i>Improve the geometry<i data-icon="arrow"></i></button>
+     <button data-prompt="Set up a six-second turntable animation of the current chair."><i data-icon="turn"></i>Set up a turntable<i data-icon="arrow"></i></button>
+    </section>
+    <div id="aiMessages" aria-live="polite"></div>
+    <section id="aiArt" hidden>
+     <div id="aiEmpty"><i data-icon="image"></i><h3>Describe your design</h3><p>Generate a square reference image from a text prompt.</p><button id="aiExample">Try a chair prompt</button></div>
+     <img id="aiPicture" hidden alt="AI-generated reference">
+     <div id="aiActions" hidden><button id="aiDownload"><i data-icon="save"></i>Save PNG</button><button id="aiAdd" class="project-primary"><i data-icon="plus"></i>Add to project</button></div>
+    </section>
+   </div>
+   <div id="aiControls">
+    <div id="aiAccess">
+     <label><i data-icon="nodes"></i>Full project access<input type="checkbox" role="switch" id="aiFull"></label>
+     <label><i data-icon="image"></i>Share photo previews<input type="checkbox" role="switch" id="aiPhotos"></label>
+    </div>
+    <p id="aiDisclosure"></p>
+    <button id="aiConnect" data-settings>Set OpenAI API key</button>
+    <div id="aiStatus" role="status"></div>
+    <div id="aiComposer"><textarea id="aiPrompt" rows="2" maxlength="4000" placeholder="Ask about this project…" aria-label="Prompt"></textarea><button id="aiSend" aria-label="Send"><i data-icon="send"></i></button><button id="aiCancel" hidden>Stop</button></div>
+   </div>
+  </div>
+ </dialog>
+ <dialog id="aiSettings" class="ai-layer" aria-labelledby="settingsTitle">
+  <div class="ai-layout">
+   <header><button id="settingsClose" aria-label="Close settings"><i data-icon="close"></i></button><h2 id="settingsTitle">Settings</h2></header>
+   <section id="keyPanel">
+    <h3><i data-icon="ai"></i> OpenAI connection</h3>
+    <p>Use a personal key on a trusted device. Requests go directly to OpenAI and may incur API charges. Local fitting works without a key.</p>
+    <label>OpenAI API key<input type="password" id="aiKey" maxlength="512" placeholder="sk-…" autocomplete="off" autocapitalize="none" spellcheck="false" data-lpignore="true"></label>
+    <p>Held in memory until you clear it or reload the workspace. Your activation licence stays separate.</p>
+    <label>Assistant model<input id="aiModel" value="gpt-4.1-mini" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="90"></label>
+    <label>Image model<input id="imageModel" value="gpt-image-1.5" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="90"></label>
+    <div id="keyStatus" role="status"></div>
+    <div class="project-actions"><button class="project-primary" id="keySave">Use for session</button><button id="keyForget">Clear key</button></div>
+    <button id="aiLicence">Manage activation</button>
+   </section>
+  </div>
+ </dialog>
  <dialog id="grammarDialog" aria-labelledby="grammarTitle">
    <div class="grammar-sheet">
     <div class="project-section-head"><div><small>➜ 04 / 05</small><h2 id="grammarTitle">Grammar editor</h2></div><button id="grammarClose">Close</button></div>
@@ -401,6 +466,7 @@ self.onmessage = ({data}) => {
 <script>/* @include auto-mask.js */</script>
 <script>/* @include grammar-editor.js */</script>
 <script>/* @include motion.js */</script>
+<script>/* @include ui-icons.js */</script>
 <script>/* @include project-ui.js */</script>
 <script>/* @include leg-study.js */</script>
 <script>/* @include flow-ui.js */</script>
@@ -409,6 +475,8 @@ self.onmessage = ({data}) => {
 <script>/* @include examples.js */</script>
 <script id="referenceWorker" type="text/plain">/* @include reference-worker.js */</script>
 <script>/* @include studio-ui.js */</script>
+<script>/* @include assistant-tools.js */</script>
+<script>/* @include assistant.js */</script>
 </template>
 <script>/* @include activation.js */</script>
 </body></html>
