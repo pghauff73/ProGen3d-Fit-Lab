@@ -6,6 +6,8 @@ import { fitBottom, bottomCSV } from './bottom.js';
 
 const byId = (id) => document.getElementById(id);
 const imageCanvas = byId('image-canvas');
+let imageWidth, imageHeight, tile, loading, generation = 0;
+const host = window.frameElement?.fieldHost;
 const imageStage = byId('image-stage');
 const imageFrame = byId('image-frame');
 const pixels = imageCanvas.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' });
@@ -90,6 +92,7 @@ function activeRidge() {
 }
 
 function storeRidge() {
+  if (host?.view) { rebuildRidgeList(); return; }
   ridgeMemory.set(ridgeKey, ridgePoints);
   try {
     localStorage.setItem(ridgeKey, JSON.stringify(ridgePoints));
@@ -223,11 +226,11 @@ function ridgeWarning(message) {
 function centerRidge(zoomIn) {
   const frame = imageFrame.getBoundingClientRect();
   const width = frame.width / imageView.zoom, height = frame.height / imageView.zoom;
-  const scale = width / imageCanvas.width;
+  const scale = width / imageWidth;
   if (zoomIn) imageView.zoom = Math.max(1, Math.min(20, imageStage.clientHeight / (size*2.8)) / scale);
   const w = width * imageView.zoom, h = height * imageView.zoom;
-  const x = ((point.x+.5)/imageCanvas.width - .5)*w;
-  const y = ((point.y+.5)/imageCanvas.height - .5)*h;
+  const x = ((point.x+.5)/imageWidth - .5)*w;
+  const y = ((point.y+.5)/imageHeight - .5)*h;
   const dx = imageView.x+x, dy = imageView.y+y;
   if (!zoomIn && Math.abs(dx) < imageStage.clientWidth*.4 && Math.abs(dy) < imageStage.clientHeight*.4) return;
   imageView.x = -x + Math.min(70, imageStage.clientWidth*.12);
@@ -252,6 +255,7 @@ function recallRidge(index) {
 }
 
 function traceRidge(sign) {
+  if (loading || !last) return;
   const prev = sign ? activeRidge() : null;
   if (!point || (sign && !prev)) return;
   stopPlayback();
@@ -263,7 +267,7 @@ function traceRidge(sign) {
   }
   const stride = sign*size/4;
   const predicted = prev ? {x:prev.x+stride*prev.tx, y:prev.y+stride*prev.ty} : point;
-  const inside = p => p.x >= 0 && p.x <= imageCanvas.width-1 && p.y >= 0 && p.y <= imageCanvas.height-1;
+  const inside = p => p.x >= 0 && p.x <= imageWidth-1 && p.y >= 0 && p.y <= imageHeight-1;
   if (!inside(predicted)) return ridgeWarning('The next step leaves the image. The trace is unchanged.');
   const extent = Math.max(7,size)*2;
   const patch = readPatch(extent, predicted);
@@ -402,9 +406,9 @@ byId('reset-view').addEventListener('click', () => {
 
 function fitImageInStage() {
   if (!point) return;
-  const scale = Math.min(imageStage.clientWidth / imageCanvas.width, imageStage.clientHeight / imageCanvas.height);
-  imageFrame.style.width = imageCanvas.width * scale + 'px';
-  imageFrame.style.height = imageCanvas.height * scale + 'px';
+  const scale = Math.min(imageStage.clientWidth / imageWidth, imageStage.clientHeight / imageHeight);
+  imageFrame.style.width = imageWidth * scale + 'px';
+  imageFrame.style.height = imageHeight * scale + 'px';
   applyImageView();
 }
 
@@ -418,7 +422,7 @@ function applyImageView() {
   imageView.x = Math.max(-xLimit, Math.min(xLimit, imageView.x));
   imageView.y = Math.max(-yLimit, Math.min(yLimit, imageView.y));
   imageFrame.style.transform = `translate(${imageView.x}px, ${imageView.y}px) scale(${zoom})`;
-  imageStage.classList.toggle('pixelated', width >= imageCanvas.width && height >= imageCanvas.height);
+  imageStage.classList.toggle('pixelated', width >= imageWidth && height >= imageHeight);
   drawMarkers();
 }
 
@@ -436,8 +440,8 @@ function drawVectors(ctx, x, y, radians, length) {
 function drawMarkers() {
   const frame = imageFrame.getBoundingClientRect();
   const stage = imageStage.getBoundingClientRect();
-  const patchX = frame.width / imageCanvas.width;
-  const patchY = frame.height / imageCanvas.height;
+  const patchX = frame.width / imageWidth;
+  const patchY = frame.height / imageHeight;
   const patch = byId('patch-marker');
   const marker = byId('pixel-marker');
   const footprint = byId('corrected-footprint');
@@ -644,9 +648,11 @@ function rotationDegrees() {
 function readPatch(extent, center = point) {
   const x = Math.max(0, Math.floor(center.x - extent));
   const y = Math.max(0, Math.floor(center.y - extent));
-  const width = Math.min(imageCanvas.width, Math.ceil(center.x + extent) + 1) - x;
-  const height = Math.min(imageCanvas.height, Math.ceil(center.y + extent) + 1) - y;
-  return { data: pixels.getImageData(x, y, width, height), x: center.x - x, y: center.y - y };
+  const width = Math.min(imageWidth, Math.ceil(center.x + extent) + 1) - x;
+  const height = Math.min(imageHeight, Math.ceil(center.y + extent) + 1) - y;
+  const values = tile ? tile.ctx.getImageData(x-tile.x, y-tile.y, width, height) :
+    pixels.getImageData(x, y, width, height);
+  return { data: values, x: center.x - x, y: center.y - y };
 }
 
 function selectedSamplingMethod() {
@@ -1016,6 +1022,13 @@ function drawYProfiles({ samples, radius, cellPitch, signedXCorrection }, maximu
 
 function update() {
   if (!point) return;
+  if (host?.view && !covered(point)) {
+    const key = point.x + ',' + point.y;
+    if (loading !== key) fetchTile(key);
+    return;
+  }
+  if (loading) { generation++; loading = null; }
+
   const fittingX = direction.value === 'area_median_sum' || direction.value.startsWith('signed_x_');
   angleCorrection.disabled = fittingX;
   halfPixelAveraging.disabled = fittingX;
@@ -1106,8 +1119,8 @@ function select(x, y) {
   probe = null;
   resetSweep();
   point = {
-    x: Math.max(0, Math.min(imageCanvas.width - 1, x)),
-    y: Math.max(0, Math.min(imageCanvas.height - 1, y)),
+    x: Math.max(0, Math.min(imageWidth - 1, x)),
+    y: Math.max(0, Math.min(imageHeight - 1, y)),
   };
   centerX.value = point.x;
   centerY.value = point.y;
@@ -1133,16 +1146,18 @@ async function loadImage(url, displayName, demo = false, preset = null, file = n
     if (!image.naturalWidth || !image.naturalHeight) throw new Error('The image is empty.');
     imageCanvas.width = image.naturalWidth;
     imageCanvas.height = image.naturalHeight;
+    imageWidth = host?.view?.width || image.naturalWidth;
+    imageHeight = host?.view?.height || image.naturalHeight;
     centerX.disabled = centerY.disabled = false;
     centerX.min = centerY.min = 0;
-    centerX.max = imageCanvas.width - 1;
-    centerY.max = imageCanvas.height - 1;
+    centerX.max = imageWidth - 1;
+    centerY.max = imageHeight - 1;
     pixels.drawImage(image, 0, 0);
     imageName = displayName;
-    loadRidge(key + '-' + imageCanvas.width + 'x' + imageCanvas.height);
+    if (!host?.view) loadRidge(key + '-' + imageWidth + 'x' + imageHeight);
     byId('image-name').textContent = displayName;
     byId('image-name').title = demo ? 'Demo photo from Unsplash' : displayName;
-    byId('image-size').textContent = `${number.format(imageCanvas.width)} × ${number.format(imageCanvas.height)} px`;
+    byId('image-size').textContent = `${number.format(imageWidth)} × ${number.format(imageHeight)} px`;
     if (preset) {
       size = 9;
       for (const button of sizeButtons) button.setAttribute('aria-pressed', String(Number(button.dataset.size) === size));
@@ -1154,8 +1169,26 @@ async function loadImage(url, displayName, demo = false, preset = null, file = n
       bottomModel.value = 'quadratic';
       viewer?.reset();
     }
-    const x = preset?.x ?? Math.floor((demo ? .698 : .5) * imageCanvas.width);
-    const y = preset?.y ?? Math.floor((demo ? .770 : .5) * imageCanvas.height);
+    const x = preset?.x ?? Math.floor((demo ? .698 : .5) * imageWidth);
+    const y = preset?.y ?? Math.floor((demo ? .770 : .5) * imageHeight);
+    if (host?.view) {
+      const entry = host.view.record;
+      ridgePoints = entry?.trace || [];
+      ridgeIndex = entry?.active ?? -1;
+      if (entry) {
+        size = entry.grid.size;
+        rotation.value = entry.grid.angle;
+        ridgeFields.forEach((input, i) => {
+          input[input.type === 'checkbox' ? 'checked' : 'value'] = entry.grid.settings[i];
+        });
+        fitRidgeRadius.checked = entry.autoRadius;
+        surfaceLayout.value = entry.surface;
+        bottomModel.value = entry.bottom;
+        for (const button of sizeButtons) button.setAttribute('aria-pressed', String(Number(button.dataset.size) === size));
+        syncSweepVisibility();
+      }
+      rebuildRidgeList();
+    }
     resetImageView();
     point = { x, y };
     fitImageInStage();
@@ -1202,7 +1235,7 @@ imageStage.addEventListener('wheel', (event) => {
   const x = event.clientX - left - width / 2;
   const y = event.clientY - top - height / 2;
   const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1);
-  const fittedScale = imageFrame.clientWidth / imageCanvas.width;
+  const fittedScale = imageFrame.clientWidth / imageWidth;
   const maxZoom = Math.max(16, 24 / fittedScale);
   const zoom = Math.max(1, Math.min(maxZoom, imageView.zoom * Math.exp(-delta * .002)));
   if (zoom === imageView.zoom) return;
@@ -1236,8 +1269,8 @@ for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 imageCanvas.addEventListener('click', (event) => {
   if (!point || event.button !== 0) return;
   const rect = imageCanvas.getBoundingClientRect();
-  const x = (event.clientX - rect.left) / rect.width * imageCanvas.width - .5;
-  const y = (event.clientY - rect.top) / rect.height * imageCanvas.height - .5;
+  const x = (event.clientX - rect.left) / rect.width * imageWidth - .5;
+  const y = (event.clientY - rect.top) / rect.height * imageHeight - .5;
   select(Number(x.toFixed(4)), Number(y.toFixed(4)));
 });
 for (const input of [centerX, centerY]) {
@@ -1372,7 +1405,8 @@ function downloadCSV(content, label, samplingMethod) {
   const methodSuffix = { pixel_area: '', bilinear_point: '-point', half_pixel: '-half-pixel' }[samplingMethod];
   const curvatureSuffix = !curvatureAdjustment.checked ? '' : twoRadii.checked ? '-' + arcCount.value + '-arcs' : '-curvature';
   link.download = label === 'ridge-trace' ? image + '-ridge-trace.csv' : `${image}-${point.x}-${point.y}-${size}x${size}-${direction.value}-${label}${methodSuffix}${curvatureSuffix}.csv`;
-  link.click();
+  if (host?.saveCSV) host.saveCSV(content,label);
+  else link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 byId('export').addEventListener('click', () => {
@@ -1397,4 +1431,78 @@ sweepExport.addEventListener('click', () => {
 
 syncSweepVisibility();
 new ResizeObserver(fitImageInStage).observe(imageStage);
-loadImage('./alpine-lake.jpg', 'Alpine lake', true);
+if (host?.view) {
+  document.querySelector('.image-actions').hidden = true;
+  const v = host.view;
+  loadImage(v.preview, v.name, false, v.record?.grid || {x:(v.width-1)/2,y:(v.height-1)/2});
+} else if (host) byId('chair-example').click();
+else loadImage('./alpine-lake.jpg', 'Alpine lake', true);
+
+// Project mode draws a small preview but every measurement reads an upright source tile.
+function covered(p) {
+  const pad = 44; // 17 px ridge scout, a quarter step and interpolation margin.
+  return tile && Math.max(0, p.x-pad) >= tile.x && Math.max(0, p.y-pad) >= tile.y &&
+    Math.min(imageWidth,p.x+pad) <= tile.x+tile.ctx.canvas.width &&
+    Math.min(imageHeight,p.y+pad) <= tile.y+tile.ctx.canvas.height;
+}
+async function fetchTile(key) {
+  const pending = ++generation;
+  loading = key;
+  last = null;
+  setStatus('Reading the original image…');
+  const w = Math.min(imageWidth,384), h = Math.min(imageHeight,384);
+  const x = Math.max(0,Math.min(imageWidth-w,Math.floor(point.x-w/2)));
+  const y = Math.max(0,Math.min(imageHeight-h,Math.floor(point.y-h/2)));
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width=w; canvas.height=h;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    await host.read(ctx,x,y,w,h);
+    if (pending !== generation) return;
+    tile={x,y,ctx}; loading=null;
+    setStatus(''); resetSweep(); update();
+  } catch(error) {
+    if (pending !== generation) return;
+    loading=null; setStatus(error.message);
+  }
+}
+if (host?.view) {
+  window.fieldRecord = () => {
+    if (!point || loading || !last) throw Error('Select a valid source patch before saving.');
+    return {grid:{...point,size,angle:rotationDegrees(),settings:ridgeSettings()},
+      trace:ridgePoints,active:ridgeIndex,autoRadius:fitRidgeRadius.checked,
+      surface:surfaceLayout.value,bottom:bottomModel.value};
+  };
+}
+if (host) {
+  // Distinguish a tap from a drag and anchor pinch zoom at the two-finger midpoint.
+  const fingers=new Map();
+  let moved=false;
+  imageStage.style.touchAction='none';
+  imageStage.addEventListener('pointerdown',e=>{
+    if(e.pointerType!=='touch'||e.target.closest('button'))return;
+    if(!fingers.size)moved=false;
+    fingers.set(e.pointerId,[e.clientX,e.clientY]);
+  });
+  imageStage.addEventListener('pointermove',e=>{
+    const prev=fingers.get(e.pointerId);
+    if(!prev)return;
+    const delta=[e.clientX-prev[0],e.clientY-prev[1]];
+    if(!moved && fingers.size===1 && Math.hypot(...delta)<4)return;
+    moved=true;
+    const other=[...fingers].find(([id])=>id!==e.pointerId)?.[1];
+    if(other){
+      const old=Math.hypot(prev[0]-other[0],prev[1]-other[1]);
+      const distance=Math.hypot(e.clientX-other[0],e.clientY-other[1]);
+      if(old>0&&distance>0)imageStage.dispatchEvent(new WheelEvent('wheel',{
+        deltaY:-500*Math.log(distance/old),clientX:(prev[0]+other[0])/2,clientY:(prev[1]+other[1])/2
+      }));
+    }
+    imageView.x+=delta[0]/fingers.size; imageView.y+=delta[1]/fingers.size;
+    fingers.set(e.pointerId,[e.clientX,e.clientY]);applyImageView();
+  });
+  for(const event of ['pointerup','pointercancel'])imageStage.addEventListener(event,e=>fingers.delete(e.pointerId));
+  imageStage.addEventListener('click',e=>{
+    if(moved&&e.pointerType==='touch'){e.stopPropagation();moved=false;}
+  },true);
+}

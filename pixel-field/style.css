@@ -246,3 +246,20 @@ tr:last-child td { border-bottom: 0; }
 .ridge-scroll tr[aria-current] { background: #ecf8d9; color: #21372e; }
 .ridge-scroll td:nth-child(5) { font-weight: 700; }
 .ridge-scroll button { padding: 1px 6px; color: #386c38; background: transparent; border: 0; text-decoration: underline; font-weight: 700; }
+
+/* Android hosts retain the full desktop controls inside a touch-friendly sheet. */
+html.embedded .site-header,html.embedded .intro h1,html.embedded .intro p {display:none}
+html.embedded {background:#f3f7fc;color:#183651}
+html.embedded button,html.embedded select,html.embedded input:not([type=checkbox]){min-height:48px}
+html.embedded .image-stage{touch-action:none}
+html.embedded .size-options,html.embedded .controls{flex-wrap:wrap}
+html.embedded .panel,html.embedded .sweep-panel{border-color:#cfdeeb}
+html.embedded button[aria-pressed=true]{background:#185794;color:white}
+@media(max-width:660px){
+ html.embedded main{width:100%;padding:10px;margin:0}
+ html.embedded .panel{max-width:100%;min-width:0}
+ html.embedded .controls{gap:9px}
+ html.embedded .meta{display:none}
+}
+html.embedded .page-heading h1,html.embedded .page-heading p{display:none}
+html.embedded .segmented{flex-wrap:wrap}
