@@ -89,8 +89,9 @@ window.FitLabFlow={cancel(){},submit(text){
 
 
 def run(browser):
-    url = ASSET.as_uri()
+    url = "http://localhost/workspace"
     page = browser.new_page(viewport={"width": 393, "height": 810})
+    page.route(url,lambda route:route.fulfill(content_type="text/html",body=ASSET.read_bytes()))
     page.goto(url)
     assert page.locator("#flowHome").is_hidden()
     page.close()
@@ -98,6 +99,7 @@ def run(browser):
     errors = []
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.add_init_script(MOCK)
+    page.route(url,lambda route:route.fulfill(content_type="text/html",body=ASSET.read_bytes()))
     page.goto(url)
     by_id = lambda key: page.locator("#" + key)
     by_id("flowHome").click()

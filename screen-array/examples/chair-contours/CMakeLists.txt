@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.15)
+project(ChairContourMapper LANGUAGES CXX)
+add_executable(chairmap main.cpp detect.cpp fit.cpp noise.cpp panel.cpp)
+target_compile_features(chairmap PRIVATE cxx_std_17)
+if(MSVC)
+  target_compile_options(chairmap PRIVATE /utf-8 /bigobj)
+endif()

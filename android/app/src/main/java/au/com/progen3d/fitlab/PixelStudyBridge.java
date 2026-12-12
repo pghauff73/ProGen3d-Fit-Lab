@@ -226,7 +226,7 @@ public final class PixelStudyBridge implements AutoCloseable {
         Rect r=new Rect((int)p[0][0],(int)p[0][1],(int)p[0][0]+1,(int)p[0][1]+1);
         for (double[] v:p) r.union((int)v[0],(int)v[1],(int)v[0]+1,(int)v[1]+1);
         r.inset(-48,-48);
-        r.intersect(full);
+        if (!r.intersect(full)) throw new JSONException("Guided crop falls outside the image.");
         return r;
     }
     private JSONObject guided(JSONArray nodes,Rect crop) throws JSONException {

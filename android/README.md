@@ -1,5 +1,11 @@
 # ProGen3D Fit Lab for Android
 
+## Version 0.6.0
+
+Run `python3 android/workspace/assemble.py --sync` from the repository root to refresh the standalone page and packaged assets. In Projects, choose a bundled study or add chair photos. Open **Pixel Field** in Photos or Patches and **Auto fit curves** in Photos or Result. The [workflow and validation report](../docs/pixel-field/README.md) explains camera roles, original-pixel reads, candidate comparison, export and rollback.
+
+## Version 0.5.0
+
 Version 0.5.0 adds the source-pixel workflow. Open **Projects → Inspect connected pixels** for the bundled chair or **Patches → Inspect original pixels** in a photo project. The workflow includes original-resolution tile grouping, the step walker, timed flow, curve and surface review, and desktop annotation export. See the [walkthrough, reproduction settings and experimental results](../docs/connected-pixels/README.md). The earlier [0.4.1 preview](dist/0.4.1/README.md) introduced the registered adjacent-pixel map.
 
 ## Version 0.4 chair projects

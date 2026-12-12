@@ -5,7 +5,7 @@
   let model,project,photos=[],active=true,view=0,worker,epoch=0,serial=0,queryId=0,stamp;
   let orbit=false,yaw=-.61,pitch=.36,zoom=1,drag,locked=[];
   const status=s=>{$('curveMessage').textContent=s};
-  const identity=p=>JSON.stringify([p.inputRevision,p.accepted?.id,p.views.map(v=>[v.id,v.originalHash,v.pixelField?.revision])]);
+  const identity=p=>JSON.stringify([p.inputRevision,p.scaleMM,p.accepted?.id,p.views.map(v=>[v.id,v.originalHash,v.pixelField?.revision])]);
   const mean=rows=>{const valid=rows.filter(p=>p.n);return valid.length?valid.reduce((s,p)=>s+p.mean,0)/valid.length:null};
   function toggle(busy){
     for(const el of $('curveLocks').querySelectorAll('input'))el.disabled=busy;
@@ -27,6 +27,26 @@
   function line(points,color,width=2){
     g.strokeStyle=color;g.lineWidth=width;g.beginPath();points.forEach(([x,y])=>g.lineTo(x,y));g.stroke();
   }
+  // The mesh provides orientation context. Curves stay visible through the hull.
+  function faces(r){
+    if(r.kind==='project'){
+      const mesh=FitLabChair.geometry(r.params,r.scale);
+      return mesh.triangles.map(t=>[t.part,t.v.map(i=>mesh.vertices[i])]);
+    }
+    const out=[];
+    Object.values(FitLabAssets.chair.rings).forEach((rings,id)=>{
+      out.push([id,rings[0]],[id,rings.at(-1)]);
+      for(let j=1;j<rings.length;j++){
+        const prev=rings[j-1],row=rings[j];
+        row.forEach((pt,i)=>{
+          const k=(i+1)%row.length;
+          out.push([id,[prev[i],prev[k],row[k],pt]]);
+        });
+      }
+    });
+    return out;
+  }
+  let surface=[];
   function spatial(){
     const paths=active?model.paths:model.original;
     const all=Object.values(paths).flat();
@@ -35,10 +55,24 @@
     function rotate(p){
       const [x,y,z]=p.map((v,i)=>v-(bounds[i][0]+bounds[i][1])/2);
       const a=x*Math.cos(yaw)-z*Math.sin(yaw),b=x*Math.sin(yaw)+z*Math.cos(yaw);
-      return [canvas.width/2+factor*a,canvas.height/2-factor*(y*Math.cos(pitch)-b*Math.sin(pitch))];
+      return [canvas.width/2+factor*a,canvas.height/2-factor*(y*Math.cos(pitch)-b*Math.sin(pitch)),
+              y*Math.sin(pitch)+b*Math.cos(pitch)];
+    }
+    if($('curveSolid').checked){
+      const sorted=surface.map(([id,pts])=>{
+        const q=pts.map(rotate);
+        return {id,q,z:q.reduce((a,p)=>a+p[2],0)/q.length};
+      }).sort((a,b)=>a.z-b.z);
+      for(const {q,id} of sorted){
+        const [a,b,c]=q;
+        const shade=Math.max(0,Math.min(1,Math.abs((b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]))/
+          Math.max(1,Math.hypot(b[0]-a[0],b[1]-a[1],factor*(b[2]-a[2]))*Math.hypot(c[0]-a[0],c[1]-a[1],factor*(c[2]-a[2])))));
+        g.fillStyle=g.strokeStyle='hsl('+(id<2?'38 26% ':'26 34% ')+((id<2?69:54)+shade*18)+'%)';
+        g.lineWidth=.85;g.beginPath();q.forEach(([x,y])=>g.lineTo(x,y));g.closePath();g.fill();g.stroke();
+      }
     }
     for(const [key,ctrl] of Object.entries(paths)){
-      const points=ctrl.map(rotate),changed=model.changed.includes(key);
+      const points=ctrl.map(p=>rotate(p).slice(0,2)),changed=model.changed.includes(key);
       if(changed && $('curveHandles').checked){
         line(points,'#c47235',1.3);
         g.fillStyle='#9c4215';
@@ -100,7 +134,7 @@
     draw();
   }
   function show(r){
-    model=r;active=true;
+    model=r;active=true;surface=faces(r);
     $('curvePick').replaceChildren(...r.views.map((v,j)=>new Option((j+1)+' · '+v.label+' · '+v.role,j)));
     $('curveLocks').replaceChildren();
     for(const key of Object.keys(r.original)){
@@ -146,7 +180,7 @@
         const r=project.accepted?.inputRevision===project.inputRevision?project.accepted:null;
         const params=r?.params||project.params,scale=r?.scale||(project.scaleMM?project.scaleMM/1000/params.width:1);
         data={locked,views:await Promise.all(project.views.map(input)),native:!!window.FitLabNative?.queryCurves,
-          params,poses:r?.poses,scale,fov:r?.fov||project.fov,refine:project.refine};
+          params,poses:r?.poses,scale,scaleMM:project.scaleMM,fov:r?.fov||project.fov,refine:project.refine};
       }else data={study:FitLabAssets.chair,locked};
       if(ticket!==epoch)return;
       const url=URL.createObjectURL(new Blob([FitLabAssets.solver],{type:'text/javascript'}));
@@ -163,13 +197,14 @@
         stop();
         if(data.error){status(data.error);return}
         if(project&&identity(project)!==stamp){status('Inputs changed. Run again.');return}
-        data.result.locked=[...locked];show(data.result);status('Review the projected curves before saving.');
+        data.result.locked=[...locked];show(data.result);status(project?'Review the projected curves before saving.':'Select a camera to compare the edges.');
       };
       worker.postMessage(data);
     }catch(e){if(ticket===epoch){stop();status(e.message)}}
   }
   function open(p){
     project=p;model=null;active=true;locked=[];orbit=false;zoom=1;view=p?0:6;
+    $('curveAngles').hidden=true;
     $('curveOrbit').textContent='Orbit 3D';$('curveKeep').hidden=$('curveUndo').hidden=!p;
     $('curvePick').replaceChildren();
     for(const k of ['curveScores','curveLocks','curveSummary','curveInfo','curveNote'])$(k).replaceChildren();
@@ -204,21 +239,30 @@
   }
   $('curveDownload').onclick=()=>save('chair-'+(active?'fitted':'original')+'.p3d',active?model.after:model.grammar);
   $('curveWire').onclick=()=>save('curves.p3d',active?model.wireAfter:model.wire);
-  $('curveControls').onclick=()=>save('curve-controls.json',JSON.stringify({version:1,controls:active?model.paths:model.original,
+  $('curveControls').onclick=()=>save('curve-controls.json',JSON.stringify({version:1,units:model.units,controls:active?model.paths:model.original,
     scores:model.scores,changed:model.changed,cameras:model.views.map(v=>v.cam)},null,2));
   $('curveRun').onclick=run;
   $('curveCompare').onclick=()=>{active=!active;toggle(false);review()};
   $('curvePick').onchange=e=>{view=Number(e.target.value);review()};
-  $('curveOrbit').onclick=()=>{orbit=!orbit;zoom=1;$('curveOrbit').textContent=orbit?'Photo':'Orbit 3D';draw()};
-  for(const id of ['curveDots','curveOverlay','curveHandles'])$(id).onchange=draw;
+  $('curveOrbit').onclick=()=>{orbit=!orbit;zoom=1;$('curveAngles').hidden=!orbit;$('curveOrbit').textContent=orbit?'Photo':'Orbit 3D';draw()};
+  for(const id of ['curveDots','curveOverlay','curveHandles','curveSolid'])$(id).onchange=draw;
+  function angleValues(){
+    $('curveYaw').value=Math.round(yaw*180/Math.PI);
+    $('curvePitch').value=Math.round(pitch*180/Math.PI);
+  }
+  $('curveYaw').onchange=$('curvePitch').onchange=()=>{
+    yaw=Number($('curveYaw').value)%360*Math.PI/180;
+    pitch=Math.max(-90,Math.min(90,Number($('curvePitch').value)))*Math.PI/180;
+    angleValues();draw();
+  };
   canvas.onpointerdown=e=>{if(!orbit)return;drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
-  canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.012;pitch+=(e.clientY-drag[1])*.012;drag=[e.clientX,e.clientY];draw()};
+  canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.012;pitch=Math.min(Math.PI/2,Math.max(-Math.PI/2,pitch+(e.clientY-drag[1])*.012));angleValues();drag=[e.clientX,e.clientY];draw()};
   canvas.onlostpointercapture=()=>drag=null;
   function magnify(s){zoom=Math.max(.6,Math.min(6,zoom*s));draw()}
   canvas.onwheel=e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*.001))};
   $('curveIn').onclick=()=>magnify(1.25);$('curveOut').onclick=()=>magnify(.8);
   $('curveClose').onclick=()=>dialog.close();
-  dialog.onclose=()=>{stop();photos=[];model=null;project=null};
+  dialog.onclose=()=>{stop();surface=[];photos=[];model=null;project=null};
   window.FitLabSavedCurves=p=>p.curveAccepted?.stamp===identity(p)?p.curveAccepted.result:null;
   window.FitLabCloseCurves=()=>{if(!dialog.open)return false;dialog.close();return true};
   $('curveHome').onclick=()=>open(null);

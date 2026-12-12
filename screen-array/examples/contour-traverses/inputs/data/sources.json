@@ -1,0 +1,44 @@
+{
+  "fitlab": "1976413667f300de7b5416ac4854cd1548c32197",
+  "host": "56fa6c9e2e959e7a2b73a27c0ed0b85d9cdd3410",
+  "retailer": "https://www.templeandwebster.com.au/Winthrop-Rubberwood-Armchair-OIKT1065.html",
+  "comparison": "Largest foreground component bounds, luminance resampled to 128 by 128 via Lanczos, Pearson correlation of flattened arrays.",
+  "photos": [
+    {
+      "view": "front",
+      "photo": "Screenshot_20261129_082631_Chrome~2.webp",
+      "sha256": "6e050c44ca3ebd57dc1612848029f15081e0f08657b1849129570101e8760903",
+      "width": 988,
+      "height": 1133,
+      "catalogue_image_url": "https://img.zcdn.com.au/lf/50/hash/39178/19984354/4/Aldan%2BUpholstered%2BArmchair.jpg",
+      "normalized_luma_correlation": 0.8319440567245988
+    },
+    {
+      "view": "oblique",
+      "photo": "Screenshot_20261129_082610_Chrome.webp",
+      "sha256": "8b143233deda893b0b86678729a92de12344fe6a776c3acdd9ede37a2204adfe",
+      "width": 1144,
+      "height": 1129,
+      "catalogue_image_url": "https://img.zcdn.com.au/lf/50/hash/39178/19984355/4/Aldan%2BUpholstered%2BArmchair.jpg",
+      "normalized_luma_correlation": 0.9998107575641751
+    },
+    {
+      "view": "left",
+      "photo": "Screenshot_20261129_082626_Chrome.webp",
+      "sha256": "45feae71c2a97223fa3de0b5184bfde3e1fa46e82cdffaedb3a2d88bdfa8d686",
+      "width": 1242,
+      "height": 1337,
+      "catalogue_image_url": "https://img.zcdn.com.au/lf/50/hash/39178/19984357/4/Aldan%2BUpholstered%2BArmchair.jpg",
+      "normalized_luma_correlation": 0.9992790352571053
+    },
+    {
+      "view": "back",
+      "photo": "Screenshot_20261129_082620_Chrome(1).webp",
+      "sha256": "63b28a61ed25815fd1d9caf43bad68d602524b0a4f8d28b24509aa5f5692bf95",
+      "width": 1156,
+      "height": 1180,
+      "catalogue_image_url": "https://img.zcdn.com.au/lf/50/hash/39178/19984358/4/Aldan%2BUpholstered%2BArmchair.jpg",
+      "normalized_luma_correlation": 0.9981281359216418
+    }
+  ]
+}

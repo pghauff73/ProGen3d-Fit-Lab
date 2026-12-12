@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Portable checks. Run from any directory. FITLAB_SCREEN_ARRAY_BIN adds host tests.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+temp=$(mktemp -d)
+trap 'rm -rf "$temp"' EXIT
+export CHROMIUM="${CHROMIUM:-$(python3 -c 'from playwright.sync_api import sync_playwright
+with sync_playwright() as p: print(p.chromium.executable_path)')}"
+export FITLAB_CHROMIUM="$CHROMIUM" CURVE_OUTPUT="$temp/chair.p3d" CLOCK_OUTPUT="$temp/time.p3d"
+node --test pixel-field/ridge.test.mjs pixel-field/tests/*.test.mjs
+node android/tests/field-records.test.mjs
+node android/tests/pixel-neighbors.test.mjs
+node screen-array/tests/curve-check.mjs
+c++ -std=c++17 screen-array/tests/curve-visibility.cpp -o "$temp/visibility"
+"$temp/visibility"
+(
+    cd screen-array/examples/automatic-chair
+    node check.mjs study.json
+    node leave-one-out.mjs
+)
+python3 android/workspace/assemble.py --sync
+git diff --exit-code -- android/workspace/lab-assets.js android/app/src/main/assets/workspace.html screen-array/examples/automatic-chair
+for test in field photo curves examples pixel-workspace; do
+    python3 "android/tests/$test-browser.py"
+done
+for test in android/tests/java/test-*.sh; do bash "$test"; done
+cmake -S screen-array/examples/chair-contours -B "$temp/build" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$temp/build" -j2
+inputs=screen-array/examples/chair-contours/examples/inputs
+"$temp/build/chairmap" "$inputs/phantom.png" "$temp/results" --height "$inputs/height.png" --z-scale .001
+if [[ -n "${FITLAB_SCREEN_ARRAY_BIN:-}" ]]; then
+    export FITLAB_SCREEN_ARRAY_BIN="$(realpath "$FITLAB_SCREEN_ARRAY_BIN")"
+    for test in screen-array/tests/*smoke.py; do python3 "$test" "$FITLAB_SCREEN_ARRAY_BIN"; done
+    python3 screen-array/tests/exports.py "$CURVE_OUTPUT" "$CLOCK_OUTPUT"
+    python3 screen-array/examples/automatic-chair/native_check.py "$FITLAB_SCREEN_ARRAY_BIN"
+    git diff --exit-code -- screen-array/examples/automatic-chair/silhouettes.csv
+    # The legacy project test writes screenshots. Keep them outside the checkout.
+    mkdir -p "$temp/android/app/src/main" "$temp/docs/fit-lab-0.4/images"
+    cp -R android/tests "$temp/android/"
+    cp -R android/app/src/main/assets "$temp/android/app/src/main/"
+    node "$temp/android/tests/project-browser.mjs"
+fi

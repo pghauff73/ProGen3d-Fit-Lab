@@ -42,6 +42,7 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
     assert 'Stopped' in page.inner_text('#curveMessage')
     page.click('#curveClose')
     page.click('#projectSample')
+    page.evaluate("FitLabFieldProject.current().scaleMM=505")
     page.click('#curveProject')
     ready()
     with page.expect_download() as event:
@@ -52,6 +53,10 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         event.value.save_as(os.environ['CURVE_OUTPUT'])
     page.click('#curveKeep')
     page.get_by_text('Saved as a separate',exact=False).wait_for()
+    assert page.evaluate('''()=>{
+        const r=FitLabFieldProject.current().curveAccepted.result;
+        return r.units==='metres' && Math.abs(r.scale*r.params.width-.505)<1e-9;
+    }''')
     page.click('#curveClose')
     page.click('#curveProject')
     page.get_by_text('Saved fit.',exact=False).wait_for()

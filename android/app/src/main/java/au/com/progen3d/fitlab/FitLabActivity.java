@@ -70,7 +70,7 @@ public final class FitLabActivity extends Activity {
             return;
         }
         handlingBack = true;
-        current.evaluateJavascript("Boolean(window.FitLabCloseCurves?.() || window.FitLabCloseField?.() || window.FitLabCloseFlow?.() || window.FitLabCloseLegStudy?.() || window.FitLabProjectBack?.())", value -> {
+        current.evaluateJavascript("Boolean(window.FitLabCloseExample?.() || window.FitLabCloseCurves?.() || window.FitLabCloseField?.() || window.FitLabCloseFlow?.() || window.FitLabCloseLegStudy?.() || window.FitLabProjectBack?.())", value -> {
             handlingBack = false;
             if (!Boolean.parseBoolean(value)) FitLabActivity.super.onBackPressed();
         });
