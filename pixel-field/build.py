@@ -22,6 +22,7 @@ ridge = inline_module('ridge.js')
 bottom = inline_module('bottom.js')
 distance = inline_module('distance.js')
 viewer = inline_module('viewer.js')
+noise = inline_module('noise.js') + '\n' + inline_module('noise-ui.js')
 app = inline_module('app.js')
 photo = base64.b64encode((source / 'alpine-lake.jpg').read_bytes()).decode()
 app = replace_once(app, "'./alpine-lake.jpg'", "'data:image/jpeg;base64," + photo + "'")
@@ -50,6 +51,10 @@ script = f'''"use strict";
 {viewer}
     return {{ SurfaceViewer, drawAxes }};
   }})();
+  const noisePanel = (() => {{
+{noise}
+    return noisePanel;
+  }})();
 {app}
 }})();
 '''
@@ -60,7 +65,7 @@ html = replace_once(html, '<a class="brand" href="./"', '<a class="brand" href="
 html = replace_once(html, '</body>', '<script>\n' + script + '</script>\n</body>')
 if __name__ == '__main__':
     (workspace / 'Pixel-Field-for-Microsoft-Edge.html').write_text(html)
-    files = ('index.html','style.css','app.js','distance.js','curvature.js','viewer.js','build.py','ridge.test.mjs','ridge.js','bottom.js','alpine-lake.jpg','winthrop.webp')
+    files = ('index.html','noise.js','noise-ui.js','style.css','app.js','distance.js','curvature.js','viewer.js','build.py','ridge.test.mjs','ridge.js','bottom.js','alpine-lake.jpg','winthrop.webp')
     with ZipFile(workspace/'pixel-field-source.zip','w',ZIP_DEFLATED) as z:
         for name in files:
             z.write(source/name,'pixel-field/'+name)

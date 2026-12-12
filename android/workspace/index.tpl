@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111719"><meta name="color-scheme" content="dark"><title>ProGen3D Fit Lab · Live workspace</title>
-<style>/* @include field.css */</style><style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style><style>/* @include flow.css */</style></head><body>
+<style>/* @include studio.css */</style><style>/* @include field.css */</style><style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style><style>/* @include flow.css */</style></head><body>
 <header class="brandbar"><div class="brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="m16 2 12 7v14l-12 7-12-7V9zM4 9l12 7 12-7M16 16v14M10 5.5l12 7"/></svg></div><h1>ProGen3D <strong>Fit Lab</strong></h1><span class="headerfile">Chair.p3d</span><span class="status" id="status"><i></i><span>Ready</span></span></header>
 <button id="projectReturn" hidden aria-label="Return to Fit Lab projects">Projects</button>
 <main id="workspace" aria-label="Floating panel workspace"></main>
@@ -87,8 +87,9 @@
    <section class="examples" aria-labelledby="examplesLabel">
     <h2 id="examplesLabel">Offline examples</h2>
     <div class="example-choices">
+      <button id="studioHome"><b>Rendering studio</b><span>HDR lighting · materials · cameras</span></button>
       <button id="curveHome"><b>Dining chair</b><span>Auto fit 3D curves · 10 views</span></button>
-      <button id="fieldHome"><b>Pixel Field</b><span>Trace a chair seam · 6 grid sizes</span></button>
+      <button id="fieldHome"><b>Pixel Field</b><span>Measure seams · predict noise</span></button>
       <button id="clockHome"><b>Orange clock</b><span>Set the time · play the recorded tick</span></button>
       <button id="tableHome"><b>Pedestal table</b><span>Match 18 views · adjust the model</span></button>
     </div>
@@ -116,6 +117,7 @@
      </div>
      <div class="project-segments" id="projectMeshTools" role="group" aria-label="Mesh controls">
       <label class="project-inline">Quality <select id="projectQuality"><option value="auto">Auto</option><option value="max">Maximum</option></select></label>
+      <button id="studioProject">Studio</button>
       <button id="projectWire" aria-pressed="false">Wireframe</button>
       <button id="projectResetView">Reset view</button>
       <button id="projectZoomIn" aria-label="Zoom in">+</button><button id="projectZoomOut" aria-label="Zoom out">−</button>
@@ -260,6 +262,41 @@
  <p id="projectStatus" class="project-status" role="status" hidden></p>
 </section>
 
+<dialog class="lab-window" id="studioDialog" aria-labelledby="studioTitle">
+ <div class="st-head">
+  <strong id="studioTitle">Rendering studio</strong>
+  <span id="stModel"></span>
+  <button id="stSave">Save look</button><button id="stPNG">Export PNG</button>
+  <button id="stClose" aria-label="Close rendering studio">Close</button>
+ </div>
+ <div class="st-body">
+  <section class="st-space">
+   <div class="st-tools">
+    <select id="stView" aria-label="Camera view"></select>
+    <select id="stMode" aria-label="Rendering mode">
+     <option value="beauty">PBR render</option><option value="normals">Normals</option><option value="depth">Depth</option><option value="wire">Wireframe</option>
+    </select>
+    <button id="stReset">Reset view</button>
+   </div>
+   <div class="st-stage" id="stStage">
+    <div id="stCrop"><canvas id="stCanvas" aria-label="3D chair. Drag to orbit, right drag to pan and scroll or pinch to zoom."></canvas>
+    <img alt="" id="stPhoto" hidden><div id="stGuides" hidden></div></div>
+    <div id="stGPU"></div>
+   </div>
+   <div class="st-foot">
+    <span id="stHint">Drag to orbit · Right drag to pan · Pinch or scroll to zoom</span>
+    <label id="stMixBox" hidden>Reference <input type="range" min="0" max="100" id="stMix" value="0"><output id="stPercent">0%</output></label>
+    <label><input type="checkbox" id="stThirds"> Thirds</label>
+   </div>
+  </section>
+  <section class="st-panel">
+   <nav id="stTabs" aria-label="Studio settings"></nav>
+   <div id="stSettings"></div>
+   <div class="st-actions"><button id="stRestore">Recall look</button><button id="stClear">Defaults</button><button id="stJSON">Settings JSON</button><button id="stEXR" hidden>Export EXR</button></div>
+   <div id="stMessage" role="status"></div>
+  </section>
+ </div>
+</dialog>
 <dialog class="lab-window" id="exampleDialog" aria-labelledby="exampleTitle">
   <div class="lab-bar"><strong id="exampleTitle"></strong><span id="exampleStatus" role="status"></span><button id="exampleClose">Close</button></div>
   <div id="exampleContent"></div>
@@ -269,7 +306,7 @@
   <div class="curve-body">
     <section>
       <div class="lab-line">
-        <select id="curvePick" aria-label="Camera view"></select><button id="curveOrbit">Orbit 3D</button>
+        <select id="curvePick" aria-label="Camera view"></select><button id="studioCurves" disabled>Studio</button><button id="curveOrbit">Orbit 3D</button>
         <button id="curveOut" aria-label="Zoom out">−</button><button id="curveIn" aria-label="Zoom in">+</button>
       </div>
       <canvas id="curveCanvas" width="800" height="740" aria-label="Chair and measured edges. Drag in orbit mode to rotate."></canvas>
@@ -331,4 +368,5 @@ self.onmessage = ({data}) => {
 <script>/* @include field-ui.js */</script>
 <script>/* @include curve-ui.js */</script>
 <script>/* @include examples.js */</script>
+<script>/* @include studio-ui.js */</script>
 </body></html>

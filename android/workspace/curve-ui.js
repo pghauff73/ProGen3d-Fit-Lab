@@ -12,6 +12,7 @@
     $('curveRun').disabled=busy;$('curveStop').disabled=!busy;
     $('curveKeep').disabled=busy||!model||!active;
     $('curveUndo').disabled=busy||!project?.curveAccepted;
+    $('studioCurves').disabled=busy||!model;
     $('curveCompare').disabled=busy||!model;
     $('curveCompare').textContent=active?'Show original':'Show fitted';
     $('curveDownload').disabled=busy||!model;
@@ -241,6 +242,15 @@
   $('curveWire').onclick=()=>save('curves.p3d',active?model.wireAfter:model.wire);
   $('curveControls').onclick=()=>save('curve-controls.json',JSON.stringify({version:1,units:model.units,controls:active?model.paths:model.original,
     scores:model.scores,changed:model.changed,cameras:model.views.map(v=>v.cam)},null,2));
+  $('studioCurves').onclick=()=>{
+    if(!model)return;
+    const paths=active?model.paths:model.original;
+    const data=project?{mesh:FitLabChair.geometry(model.params,model.scale),
+      paths:active?Object.fromEntries(model.changed.map(k=>[k,paths[k]])):null}:
+      {rings:FitLabAssets.chair.rings,paths};
+    window.FitLabStudio({...data,name:(project?.name||'Dining chair')+(active?' · fitted':' · original'),
+      views:model.views.map((v,i)=>({label:v.label,cam:v.cam,photo:photos[i].src}))},view);
+  };
   $('curveRun').onclick=run;
   $('curveCompare').onclick=()=>{active=!active;toggle(false);review()};
   $('curvePick').onchange=e=>{view=Number(e.target.value);review()};

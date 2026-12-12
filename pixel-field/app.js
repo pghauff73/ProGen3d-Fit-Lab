@@ -1,3 +1,4 @@
+import { noisePanel } from './noise-ui.js';
 import { makeCurvedRGBExport, makeDistanceCSV, maximumDistance, neighborhoodPatchExtent, sampleNeighborhood } from './distance.js';
 import { curvedOutline } from './curvature.js';
 import { SurfaceViewer, drawAxes } from './viewer.js';
@@ -1020,6 +1021,7 @@ function drawYProfiles({ samples, radius, cellPitch, signedXCorrection }, maximu
   }
 }
 
+const refreshNoise = noisePanel(readPatch,downloadCSV);
 function update() {
   if (!point) return;
   if (host?.view && !covered(point)) {
@@ -1110,6 +1112,7 @@ function update() {
   byId('export').disabled = !neighborhood.samples.length;
   curvedRGBExport.hidden = !neighborhood.curvatureModel || !neighborhood.curvedAreas.size;
   fillDistanceGrid(neighborhood, viewMax);
+  refreshNoise(point,neighborhood,imageRequest);
   updateBottomPanel();
   drawYProfiles(neighborhood, viewMax);
   syncSweepControls();
@@ -1447,6 +1450,7 @@ function covered(p) {
 }
 async function fetchTile(key) {
   const pending = ++generation;
+  refreshNoise(null);
   loading = key;
   last = null;
   setStatus('Reading the original image…');

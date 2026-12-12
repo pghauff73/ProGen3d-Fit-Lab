@@ -1,5 +1,7 @@
 # Fit Lab 0.6.0 · Pixel Field and shared 3D curves
 
+See the [0.7 prediction study and HDR studio](studio.md) for the current workflow.
+
 ## Start with the chair
 
 1. Open **Projects → Offline examples → Dining chair**. The ten camera poses and measured points are bundled. The first solve opens view 7. Use the selector to inspect view 6, where check error increases. **Show original** switches both the drawing and the P3D export.
