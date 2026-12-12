@@ -6,8 +6,8 @@ temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 export CHROMIUM="${CHROMIUM:-$(python3 -c 'from playwright.sync_api import sync_playwright
 with sync_playwright() as p: print(p.chromium.executable_path)')}"
-export FITLAB_CHROMIUM="$CHROMIUM" CURVE_OUTPUT="$temp/chair.p3d" CLOCK_OUTPUT="$temp/time.p3d"
-node --test pixel-field/ridge.test.mjs pixel-field/tests/*.test.mjs android/tests/lighting.test.mjs android/tests/production.test.mjs
+export FITLAB_CHROMIUM="$CHROMIUM" CURVE_OUTPUT="$temp/chair.p3d" CLOCK_OUTPUT="$temp/time.p3d" OBJECT_OUTPUT="$temp/object.p3d"
+node --test pixel-field/ridge.test.mjs pixel-field/tests/*.test.mjs android/tests/lighting.test.mjs android/tests/production.test.mjs android/tests/object.test.mjs
 node pixel-field/study-material.mjs > "$temp/material.csv"
 cmp "$temp/material.csv" docs/pixel-field/material-study.csv
 node pixel-field/study-material.mjs --module > "$temp/profiles.js"
@@ -27,7 +27,7 @@ c++ -std=c++17 screen-array/tests/curve-visibility.cpp -o "$temp/visibility"
 python3 android/workspace/assemble.py --sync
 git diff --exit-code -- android/workspace/lab-assets.js android/app/src/main/assets/workspace.html screen-array/examples/automatic-chair
 python3 pixel-field/build.py
-for test in activation field photo curves examples pixel-workspace studio reference production assistant; do
+for test in activation field photo curves examples pixel-workspace studio reference production assistant object; do
     python3 "android/tests/$test-browser.py"
 done
 for test in android/tests/java/test-*.sh; do bash "$test"; done
@@ -38,7 +38,7 @@ inputs=screen-array/examples/chair-contours/examples/inputs
 if [[ -n "${FITLAB_SCREEN_ARRAY_BIN:-}" ]]; then
     export FITLAB_SCREEN_ARRAY_BIN="$(realpath "$FITLAB_SCREEN_ARRAY_BIN")"
     for test in screen-array/tests/*smoke.py; do python3 "$test" "$FITLAB_SCREEN_ARRAY_BIN"; done
-    python3 screen-array/tests/exports.py "$CURVE_OUTPUT" "$CLOCK_OUTPUT"
+    python3 screen-array/tests/exports.py "$CURVE_OUTPUT" "$CLOCK_OUTPUT" "$OBJECT_OUTPUT"
     python3 screen-array/examples/automatic-chair/native_check.py "$FITLAB_SCREEN_ARRAY_BIN"
     git diff --exit-code -- screen-array/examples/automatic-chair/silhouettes.csv
     # The legacy project test writes screenshots. Keep them outside the checkout.

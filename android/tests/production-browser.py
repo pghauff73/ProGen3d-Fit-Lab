@@ -41,6 +41,8 @@ with sync_playwright() as pw:
         page.wait_for_selector('#produceChair:enabled')
     page.wait_for_selector('#quickPhotos')
     shot('home')
+    page.select_option('#startType','chair')
+    page.uncheck('#startAuto')
     files('quickPhotos',[photo(0),photo(1,True)])
     click('produceChair')
     page.wait_for_function("document.querySelector('#productionState').textContent.includes('Cannot isolate')")

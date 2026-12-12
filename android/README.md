@@ -1,5 +1,7 @@
 # ProGen3D Fit Lab for Android
 
+Fit Lab 1.2 adds automatic object fitting, camera capture and a floating fit coach with voice, notes and production history. See the [object guide](OBJECTS.md) for the categories, capture angles, score and limits.
+
 Fit Lab 1.1 adds a blue and white photo workspace, optional OpenAI project tools and prompt-to-PNG generation. Read the [connection guide and design prompts](../docs/design/README.md) before sharing project data. Local fitting still works offline.
 
 Fit Lab 1.0 adds a guided Android photo workflow, five fitting strategies, per-view diagnostics, an editable P3D chair grammar and keyframed Studio playback. Follow the [photo-to-motion guide](PHOTO-TO-GRAMMAR.md) for controls, results, export formats and limits. The existing offline activation key still works.

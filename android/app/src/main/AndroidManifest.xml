@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
     <application
         android:allowBackup="false"
         android:icon="@drawable/fitlab_icon"
         android:label="ProGen3D Fit Lab"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <provider android:name=".CaptureProvider" android:authorities="${applicationId}.capture" android:exported="false" android:grantUriPermissions="true" />
         <activity
             android:name=".FitLabActivity"
             android:enableOnBackInvokedCallback="false"

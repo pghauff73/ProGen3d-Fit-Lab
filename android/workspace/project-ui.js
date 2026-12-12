@@ -4,6 +4,11 @@
   const session={project:null,items:[],page:'projects',view:null,mode:'photo',marker:'outline',cursor:null,evidence:'warnings',textureTab:'sources',neighborSelection:null};
   const images=new Map(), jobs={preparing:null,worker:null,audit:null,extraction:null};
   let viewer=null,meshKey='',drawCounter=0,openImport=null,noticeTimer=0,comparison=null,pendingTextureUndo=null;
+  const general=p=>!!p?.category&&p.category!=='chair';
+  const newPhotoProject=()=>{
+    const category=$('startType').value,project=createProject(category==='chair'?'Untitled chair':'Untitled object');
+    return Object.assign(project,{category,automatic:$('startAuto').checked});
+  };
   const names=['Front','Front left','Left','Rear left','Rear','Front right'];
   const defaultOrbit=index=>({yaw:chair.presetYaw[index%6],pitch:14,distance:1.72,target:.46});
   const transformDefault=()=>({u:0,v:0,width:1,height:1,angle:0,repeat:false});
@@ -103,6 +108,7 @@
   $('dockHome').onclick=()=>library(false);
   $('dockProjects').onclick=()=>library(true);
   function renderProjects(){
+    app.dataset.object='no';window.ObjectFlow?.leave();window.FitCoach?.clearStatus();
     app.dataset.screen='home';hidden('mainDock',false);hidden('resultDock',true);
     if(!$('sampleThumb').hasAttribute('src'))$('sampleThumb').src=previewFixture().views[1].url;
     library(false);
@@ -114,7 +120,7 @@
       const card=e('article',null,'project-card'),thumbnail=project.views[0];
       if(thumbnail)card.append(imageNode(thumbnail));
       const description=e('div');description.append(e('h2',project.name),e('p',project.views.length+' photos · '+(
-        project.accepted?(stale(project)?'Inputs changed':'Revision '+project.accepted.number):'Draft')));card.append(description);
+        general(project)?(project.solid?.revision===project.inputRevision?FitLabObject.labels[project.solid.method]+' · '+percent(project.solid.mean):'Object draft'):project.accepted?(stale(project)?'Inputs changed':'Revision '+project.accepted.number):'Draft')));card.append(description);
       const actions=e('div',null,'project-actions');
       actions.append(button('Open',()=>openProject(project)),button('Delete',async()=>{
         if(!confirm('Delete '+project.name+' from this device?'))return;
@@ -131,6 +137,9 @@
   }
   function showPage(page){
     if(!session.project)return;
+    app.dataset.object=general(session.project)?'yes':'no';
+    if(general(session.project))page='photos';
+    hidden('objectFlow',!general(session.project));
     session.page=page;app.dataset.screen=page;
     hidden('mainDock',true);hidden('resultDock',page!=='result');
     session.mode=page==='result'?'mesh':page==='review'?'overlay':'photo';
@@ -149,6 +158,9 @@
   function renderGallery(){
     const p=session.project;
     guide();$('projectName').value=p.name;
+    $('projectAuto').checked=!!p.automatic;
+    $('viewsHint').textContent=general(p)?'Keep the object upright. Use front, right, rear, left, then diagonals. Change the angles below if needed.':'Keep the seat, back and feet visible.';
+    if(general(p))window.ObjectFlow?.render(p);
     $('projectAdd').disabled=p.views.length>=8||Boolean(openImport);
     $('curveProject').disabled=p.views.filter(v=>v.role==='fit').length<2;
     $('fieldGallery').disabled=$('projectReview').disabled=!p.views.length;
@@ -158,14 +170,25 @@
       const card=e('article',null,'project-card');
       card.append(imageNode(view),e('strong',view.name),e('p',roleText(view.role)+(view.origin==='ai'?' · AI-generated':view.originalHash?' · Original retained':' · Preview source')));
       const actions=e('div',null,'project-actions');
-      const review=button('Review',()=>{session.view=view.id;showPage('review');});
-      const up=button('↑',()=>{p.views.splice(index,1);p.views.splice(index-1,0,view);remember();renderGallery();});
+      if(general(p)){
+        const angle=e('select');angle.setAttribute('aria-label','View '+(index+1)+' orientation');
+        const labels=['Front','Right','Rear','Left','Front right','Rear right','Rear left','Front left'];
+        FitLabObject.angles.forEach((a,i)=>angle.add(new Option(labels[i]+' · '+a+'°',a)));
+        angle.value=view.angle??FitLabObject.angles[index];
+        angle.onchange=()=>{view.angle=Number(angle.value);objectChange(p)};
+        card.append(angle,button(view.manualOutline?'Edit outline':'Trace outline',()=>ObjectFlow.outline(view)));
+        if(p.solid?.revision===p.inputRevision&&p.solid?.uncertain?.includes(view.id))card.dataset.level='warning';
+      }
+      const review=button(general(p)?'Pixels':'Review',()=>{session.view=view.id;if(general(p))$('fieldGallery').click();else showPage('review')});
+      const up=button('↑',()=>{p.views.splice(index,1);p.views.splice(index-1,0,view);if(general(p))objectChange(p);else{remember();renderGallery()}});
       up.setAttribute('aria-label','Move '+view.name+' earlier');up.disabled=index===0;
       actions.append(review,up,button('Remove',()=>{
         p.views=p.views.filter(item=>item.id!==view.id);
         if(session.view===view.id)session.view=p.views[0]?.id??null;
-        invalidatePatch(view.id,true);changed();renderGallery();
+        invalidatePatch(view.id,true);if(session.view===view.id)session.view=p.views[0]?.id??null;
+        if(general(p))objectChange(p);else{changed();renderGallery()}
       }));
+      if(p.badView===view.id){card.dataset.level='error';card.append(e('p','Trace, retake or remove this view.'))}
       card.append(actions);cards.append(card);
     }
   }
@@ -174,6 +197,14 @@
     if(remove){delete patch.views[id];if(patch.referenceId===id)patch.referenceId=null;}
     patch.fit=null;comparison=null;
     if(patch.texture&&!patch.texture.imported){patch.texture=null;patch.locked=false;patch.acceptedTransform=null;}
+  }
+  async function objectChange(p){
+    window.ObjectFlow.leave();delete p.badView;delete p.fitIssue;
+    const ok=await changed();
+    if(session.project!==p)return;
+    renderGallery();
+    if(!ok)ObjectFlow.fail('Project storage full. Free space before retrying.');
+    else if(p.automatic&&p.views.length)ObjectFlow.run();
   }
   function addPhoto(entry,importer){
     const p=importer.project;
@@ -191,9 +222,21 @@
     if(!importer||session.project!==importer.project)return;
     const skipped=(failed||0)+importer.skipped;
     if(importer.kind==='photos'){
-      if(importer.added)changed();
+      const p=importer.project;
+      if(importer.added)delete p.badView;
+      const saved=!importer.added||await changed();
+      if(session.project!==p)return;
       renderGallery();
-      notify(message||importer.added+' photos added'+(skipped?' · '+skipped+' skipped':''));
+      if(!saved||skipped){
+        const issue=!saved?'Project storage full. Free space before retrying.':message||skipped+' images skipped. Check file type, size and the eight-view limit, then retry.';
+        if(general(p))ObjectFlow.fail(issue);else failFit(issue);
+        return;
+      }
+      if(importer.added&&p.automatic){
+        if(general(p))ObjectFlow.run();
+        else if(p.views.filter(v=>v.role==='fit').length>=2)runFit(true);
+        else window.FitCoach?.announce('Add a side view to start the chair fit.','warning');
+      }else notify(message||importer.added+' photos added');
     }else{
       if(!importer.entry){
         const text=message||'Could not import the texture.';
@@ -207,13 +250,21 @@
       }catch{$('projectTextureStatus').textContent='Could not decode the texture.';}
     }
   };
-  function startImport(kind){
+  function startImport(kind,camera=false){
     if(openImport)return;
+    if(kind==='photos'&&session.project.views.length>=8){notify('Remove a view before adding another.');return}
+    if(general(session.project))ObjectFlow.leave();
     openImport={kind,project:session.project,added:0,skipped:0,entry:null};
     if(window.FitLabPatchPhotos?.pickProject){
-      if(!window.FitLabPatchPhotos.pickProject())window.FitLabProjectImportDone('Picker already open.',0);
+      if(!(camera?window.FitLabPatchPhotos.camera():window.FitLabPatchPhotos.pickProject()))window.FitLabProjectImportDone('Picker already open.',0);
     }else{
-      const field=$('projectFiles');field.multiple=kind==='photos';
+      if(camera&&navigator.mediaDevices?.getUserMedia&&!navigator.maxTouchPoints){
+        FitLabBrowserCamera();
+        return;
+      }
+      const field=$('projectFiles');field.multiple=!camera&&kind==='photos';
+      if(camera)field.setAttribute('capture','environment');else field.removeAttribute('capture');
+      if(kind==='photos')$('projectPhotos').append(field);
       // Open the chooser while the user activation is still current.
       if(kind==='texture')$('projectTextureDialog').append(field);
       field.click();
@@ -258,7 +309,7 @@
   }
   async function toProjects(){
     if(jobs.preparing||jobs.worker||jobs.audit||jobs.extraction)cancelJob();
-    session.project=null;session.page='projects';session.view=null;comparison=null;
+    window.ObjectFlow?.leave();openImport=null;session.project=null;session.page='projects';session.view=null;comparison=null;
     closeViewer();images.clear();await loadProjects();
   }
   function poseFor(view,accepted=false){
@@ -267,7 +318,7 @@
     return chair.cameraFromOrbit(view.orbit,modelScale(p));
   }
   function previewFixture(){
-    const p=createProject('Oak dining chair · sample');
+    const p=createProject('Oak dining chair · sample');p.sample=true;
     const truth={...chair.defaults,width:.54,depth:.51,seatHeight:.48,backWidth:.47,backHeight:.44,legWidth:.05,rake:.038};
     const mesh=chair.geometry(truth),fov=40;
     for(const [index,label] of ['Front','Front left','Side','Front right holdout','Rear holdout'].entries()){
@@ -319,10 +370,15 @@
     app.hidden=false;$('projectReturn').hidden=true;
     if(session.project&&session.page!=='photos')renderWork();
   };
-  $('quickPhotos').onclick=()=>{openProject(createProject());startImport('photos')};
+  $('quickPhotos').onclick=()=>{openProject(newPhotoProject());startImport('photos')};
+  $('quickCamera').onclick=()=>{openProject(newPhotoProject());startImport('photos',true)};
+  $('objectCapture').onclick=$('projectCamera').onclick=()=>startImport('photos',true);
+  $('objectAdd').onclick=()=>startImport('photos');
+  $('projectAuto').onchange=()=>{session.project.automatic=$('projectAuto').checked;remember()};
+  window.FitLabObjectProject={save:remember,edit:objectChange,exportArtifact,motionOptions,refresh:renderGallery,loadImage,notify};
   $('projectAdd').onclick=()=>startImport('photos');
   $('projectTextureImport').onclick=()=>startImport('texture');
-  $('projectNew').onclick=()=>{const project=createProject();openProject(project);remember();};
+  $('projectNew').onclick=()=>{const project=newPhotoProject();openProject(project);remember();};
   $('projectSample').onclick=()=>{const project=previewFixture();openProject(project);remember();};
   $('projectName').onchange=eventObject=>{
     const value=eventObject.target.value.trim();
@@ -708,11 +764,15 @@
   }
   function status(text,warn=false){
     $('productionState').textContent=text;
-    $('productionReport').classList.toggle('warn',warn);
+    const error=!!session.project?.fitIssue&&!jobs.preparing&&!jobs.worker;
+    $('productionReport').classList.toggle('warn',warn&&!error);
+    $('productionReport').dataset.level=error?'error':warn?'warning':'';
+    window.FitCoach?.announce(text,$('productionReport').dataset.level);
   }
   function guide(){
     const p=session.project;
     if(!p)return;
+    if(general(p))return;
     const n=p.views.filter(v=>v.role==='fit').length,r=displayedResult();
     const log=$('productionLog');
     log.replaceChildren();
@@ -870,6 +930,7 @@
     p.accepted.geometryIdentity=geometryIdentity(p);
     if(!await remember(p)){p.accepted=old;p.candidate=r;if(session.project===p)renderWork();return;}
     if(session.project!==p)return;
+    if(!p.sample)window.FitCoach?.record(p,r.scores,'Chair',r.id);
     renderWork();event('Accepted chair revision.');
     if(r.attempts&&window.FitLabNative?.auditProject)startAudit(false);
     if($('followCurves').checked)$('curveResult').click();
@@ -1762,7 +1823,7 @@
     current:()=>session.project,
     result:()=>session.project?displayedResult():null,
     selected:()=>session.view,
-    busy:()=>!!(jobs.worker||jobs.preparing||jobs.audit||jobs.extraction||openImport),
+    busy:()=>!!(window.ObjectFlow?.busy()||jobs.worker||jobs.preparing||jobs.audit||jobs.extraction||openImport),
     async update(p,changes,input=false){
       if(!p||session.project!==p||this.busy())throw Error('Reopen the project after the current job finishes.');
       const next={...p,...changes};
@@ -1797,7 +1858,7 @@
       return p.accepted.nativeReport.warnings||[];
     },
     async addReference(url,file,width,height){
-      const current=session.project,p=current||createProject('AI chair concept');
+      const current=session.project,p=current||Object.assign(newPhotoProject(),{name:'AI concept',automatic:false});
       if(this.busy()||p.views.length>=8)throw Error('Choose a project with a free photo slot.');
       const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),
         n=>n.toString(16).padStart(2,'0')).join('');
@@ -1814,6 +1875,7 @@
     savePNG:data=>exportArtifact({name:'fitlab-concept.png',binary:true,data,type:'image/png'})
   };
   window.FitLabProjectBack=()=>{
+    for(const id of ['outlineDialog','coachSheet','objectEditor'])if($(id).open){$(id).close();return true}
     if($('grammarDialog').open){$('grammarClose').click();return true}
     if(window.FitLabCloseField?.() || window.FitLabCloseCurves?.())return true;
     if(window.FitLabFlowClose?.())return true;

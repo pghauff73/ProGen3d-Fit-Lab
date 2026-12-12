@@ -23,8 +23,27 @@
     tool('turntable','Create a full turntable timeline. Lift is in units of chair height at the middle two keys.',
       {seconds:numeric(1,120),lift:numeric(0,1),reverse:{type:'boolean'},easing:{type:'string',enum:['linear','smooth','hold']}},['seconds'])
   ];
+  const general=p=>!!p?.category&&p.category!=='chair';
+  const objectTools=[
+    tools[0],
+    tool('read_design','Read a fitted object slice grammar, motion or projection audit.',{section:{type:'string',enum:['grammar','motion','audit']}},['section']),
+    tool('set_view','Assign a view yaw, keeping the first photo at zero degrees.',{view:index,angle:{type:'number',enum:FitLabObject.angles}},['view','angle']),
+    tool('auto_fit','Rebuild the silhouette model using the selected category. Saves a new fit.'),
+    tool('save_grammar','Save an object slice grammar draft. Read it first. Only change the paired profile coordinates or section heights.',{source:{type:'string'}},['source']),
+    tools[7]
+  ];
+  const toolsFor=p=>general(p)?objectTools:tools;
+  function objectSummary(p){
+    const r=p.solid?.revision===p.inputRevision?p.solid:null;
+    return {project:p.name,category:FitLabObject.types[p.category],depthRatio:p.objectDepth,issue:p.fitIssue,
+      views:p.views.map((v,i)=>({view:i+1,name:v.name,origin:v.origin,role:v.role,angle:v.angle??FitLabObject.angles[i],
+        overlap:r?.scores.find(s=>s.id===v.id)?.iou,grid:v.pixelField?.grid,traceCount:v.pixelField?.trace?.length})),
+      fit:r&&{mean:r.mean,method:r.method,warnings:r.warnings,attempts:r.attempts,units:'normalized to height 1'},
+      hasDraft:!!r&&p.objectDraft?.id===r.id};
+  }
   function summary(p){
     if(!p)return null;
+    if(general(p))return objectSummary(p);
     const r=projects.result(),curves=window.FitLabSavedCurves?.(p);
     return {project:p.name,inputRevision:p.inputRevision,parameters:p.params,fov:p.fov,measuredWidthMM:p.scaleMM,
       views:p.views.map((v,i)=>({view:i+1,selected:projects.selected()===v.id,name:v.name,role:v.role,
@@ -36,7 +55,7 @@
         auditError:r.auditError}:null,fitIssue:p.fitIssue,curveCount:curves?.changed?.length,hasDraft:!!p.grammarDraft,
       motionKeys:p.motion?.frames?.length,nativeAudit:!!window.FitLabNative?.auditProject};
   }
-  function validate(name,args){
+  function validate(name,args,tools){
     const spec=tools.find(t=>t.name===name)?.parameters;
     if(!spec||!args||typeof args!=='object'||Array.isArray(args))throw Error('Unsupported project command.');
     for(const key of spec.required)if(!Object.hasOwn(args,key))throw Error('Missing '+key);
@@ -50,9 +69,33 @@
   }
   async function execute(p,name,args,signal){
     if(!p||projects.current()!==p||signal.aborted)throw Error('The project is no longer active.');
-    validate(name,args);
+    validate(name,args,toolsFor(p));
     const r=projects.result(),v=p.views[args.view-1];
     if(args.view&&!v)throw Error('View is unavailable.');
+    if(general(p)&&name!=='turntable'){
+      const solid=p.solid?.revision===p.inputRevision?p.solid:null;
+      if(name==='inspect_view')return {...objectSummary(p).views[args.view-1],trace:v.pixelField?.trace?.slice(args.offset||0,(args.offset||0)+50)};
+      if(name==='auto_fit'){
+        if(!await ObjectFlow.run(signal))throw Error(p.fitIssue||'Unable to start fitting.');
+        return objectSummary(p);
+      }
+      if(name==='set_view'){
+        if(args.view===1&&args.angle!==0)throw Error('The first view sets the zero angle.');
+        await projects.update(p,{views:p.views.map(row=>row===v?{...v,angle:args.angle}:row)},true);
+        return objectSummary(p);
+      }
+      if(name==='read_design'&&args.section==='motion')return p.motion||null;
+      if(!solid)throw Error('Fit the object first.');
+      if(name==='read_design'){
+        if(args.section==='audit')return objectSummary(p);
+        return p.objectDraft?.id===solid.id?p.objectDraft.source:FitLabObject.grammar(solid.pieces);
+      }
+      if(name==='save_grammar'){
+        FitLabObject.parse(args.source);
+        await projects.update(p,{objectDraft:{id:solid.id,source:args.source}});
+        return {savedDraft:true};
+      }
+    }
     if(name==='inspect_view'){
       const start=args.offset||0;
       return {name:v.name,role:v.role,orbit:v.orbit,pose:r?.poses[v.id],outline:v.outline,occlusions:v.occlusion,
@@ -94,5 +137,5 @@
     }
     return summary(p);
   }
-  window.FitLabAITools={summary,execute,tools};
+  window.FitLabAITools={summary,execute,tools,toolsFor};
 })();

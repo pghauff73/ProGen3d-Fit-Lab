@@ -1,5 +1,5 @@
 // Estimate a foreground mask on a small working raster. Keep the source untouched.
-window.FitLabAutoMask=(image)=>{
+window.FitLabAutoMask=(image,{general=false}={})=>{
   const ratio=224/Math.max(image.naturalWidth,image.naturalHeight);
   const canvas=document.createElement('canvas');
   const w=canvas.width=Math.max(1,Math.round(image.naturalWidth*ratio));
@@ -31,12 +31,36 @@ window.FitLabAutoMask=(image)=>{
           seen[j]=1;queue[count++]=j;
         }
       }
-      if(count<n*.035||count>n*.8||border>frame.length*.07||bottom-top<h*.26||right-left<w*.13)continue;
+      if(border>frame.length*.07)continue;
+      if(general ? count<n*.008||count>n*.94||bottom-top<3||right-left<3 : count<n*.035||count>n*.8||bottom-top<h*.26||right-left<w*.13)continue;
       const merit=count/n-.28*Math.hypot((left+right-w)/w,(top+bottom-h)/h)-border/frame.length;
       if(best&&best.merit>=merit)continue;
       const mask=new Uint8Array(n);
       for(let j=0;j<count;j++)mask[queue[j]]=1;
       best={mask,w,h,merit,threshold,coverage:count/n};
+    }
+  }
+  if(general&&best){
+    // Only fill enclosed specks. Background connected to the frame and large
+    // through-holes (handles, rings) remain empty.
+    const seen=new Uint8Array(n),queue=new Int32Array(n);
+    best.noise=noise;best.filled=0;
+    for(let i=0;i<n;i++){
+      if(best.mask[i]||seen[i])continue;
+      seen[i]=1;queue[0]=i;
+      let length=1,exterior=false;
+      for(let head=0;head<length;head++){
+        const k=queue[head],x=k%w;
+        if(x===0||x===w-1||k<w||k>=n-w)exterior=true;
+        for(const j of [x?k-1:-1,x<w-1?k+1:-1,k-w,k+w]){
+          if(j<0||j>=n||best.mask[j]||seen[j])continue;
+          queue[length++]=j;seen[j]=1;
+        }
+      }
+      if(!exterior&&length<=Math.max(3,n*best.coverage*.025)){
+        best.filled+=length;
+        for(let j=0;j<length;j++)best.mask[queue[j]]=1;
+      }
     }
   }
   return best;

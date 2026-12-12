@@ -69,11 +69,11 @@ public final class FitLabDeviceTest {
             assertEquals(Boolean.TRUE, evaluate("!!document.querySelector('#flActivation[open]')"
                     + " && !document.getElementById('projectApp') && !window.FitLabStore"
                     + " && !window.FitLabFlow && !window.FitLabNative && !window.FitLabPatchPhotos"
-                    + " && !window.FitLabLegStudy && !window.FitLabAndroid && !window.FitLabOpenAI"
+                    + " && !window.FitLabLegStudy && !window.FitLabAndroid && !window.FitLabOpenAI && !window.FitLabVoice"
                     + " && !FitLabLicense.store('invalid')"));
         } else {
             assertEquals(Boolean.TRUE, evaluate("!!window.FitLabStore && !!window.FitLabAndroid"
-                    + " && !!window.FitLabFlow && !!window.FitLabOpenAI && !document.querySelector('#flActivation[open]')"));
+                    + " && !!window.FitLabFlow && !!window.FitLabOpenAI && !!window.FitLabVoice && typeof FitLabPatchPhotos.camera === 'function' && !document.querySelector('#flActivation[open]')"));
         }
     }
 

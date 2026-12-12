@@ -110,8 +110,8 @@
         clip=presets();time=0;loop.checked=true;ease.value=clip.easing;persist();refresh();seek(0);
       },actions);
       button('MotionFile','Motion JSON',()=>download('fitlab-motion.json',JSON.stringify(clip,null,2)),actions);
-      help('Scrub or enter seconds, pose the chair and tap Set key. At an existing time this replaces the key. Enter a later time to extend the clip to 120 s.');
-      range('turn','Chair turn °',-180,180,.1);range('lift','Lift × height',0,1,.01);
+      help('Scrub or enter seconds, pose the model and tap Set key. At an existing time this replaces the key. Enter a later time to extend the clip to 120 s.');
+      range('turn','Model turn °',-180,180,.1);range('lift','Lift × height',0,1,.01);
       range('yaw','Camera yaw °',-180,180,.1);range('pitch','Pitch °',-89.9,89.9,.1);
       range('keyAz','Key light °',-180,180,1);range('ev','Exposure EV',-12,12,.05);
       help('Keys include orbit, pan, zoom, lens, focus, light power and elevation. Rotations take the shorter path. Use intermediate keys for full turns.');
