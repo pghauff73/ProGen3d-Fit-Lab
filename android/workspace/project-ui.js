@@ -93,7 +93,19 @@
     catch{session.items=[];notify('Saved projects are unavailable.');}
     renderProjects();
   }
+  function library(active){
+    for(const id of ['startPane','homeTools','homeMore'])hidden(id,active);
+    $('projectListScreen').classList.toggle('library-only',active);
+    $('dockHome').setAttribute('aria-pressed',String(!active));
+    $('dockProjects').setAttribute('aria-pressed',String(active));
+    $('projectContent').scrollTop=0;
+  }
+  $('dockHome').onclick=()=>library(false);
+  $('dockProjects').onclick=()=>library(true);
   function renderProjects(){
+    app.dataset.screen='home';hidden('mainDock',false);hidden('resultDock',true);
+    if(!$('sampleThumb').hasAttribute('src'))$('sampleThumb').src=previewFixture().views[1].url;
+    library(false);
     $('projectTitle').textContent='Projects';hidden('projectHome',true);
     hidden('projectListScreen',false);hidden('projectEditorScreen',true);
     const cards=$('projectCards');cards.replaceChildren();
@@ -101,8 +113,8 @@
     for(const project of session.items){
       const card=e('article',null,'project-card'),thumbnail=project.views[0];
       if(thumbnail)card.append(imageNode(thumbnail));
-      card.append(e('h2',project.name),e('p',project.views.length+' photos · '+(
-        project.accepted?(stale(project)?'Inputs changed':'Revision '+project.accepted.number):'Draft')));
+      const description=e('div');description.append(e('h2',project.name),e('p',project.views.length+' photos · '+(
+        project.accepted?(stale(project)?'Inputs changed':'Revision '+project.accepted.number):'Draft')));card.append(description);
       const actions=e('div',null,'project-actions');
       actions.append(button('Open',()=>openProject(project)),button('Delete',async()=>{
         if(!confirm('Delete '+project.name+' from this device?'))return;
@@ -119,7 +131,8 @@
   }
   function showPage(page){
     if(!session.project)return;
-    session.page=page;
+    session.page=page;app.dataset.screen=page;
+    hidden('mainDock',true);hidden('resultDock',page!=='result');
     session.mode=page==='result'?'mesh':page==='review'?'overlay':'photo';
     session.marker=page==='patch'?'anchors':'outline';session.cursor=null;
     hidden('projectListScreen',true);hidden('projectEditorScreen',false);hidden('projectHome',false);
@@ -143,7 +156,7 @@
     cards.replaceChildren();
     for(const [index,view] of p.views.entries()){
       const card=e('article',null,'project-card');
-      card.append(imageNode(view),e('strong',view.name),e('p',roleText(view.role)+(view.originalHash?' · Original retained':' · Preview source')));
+      card.append(imageNode(view),e('strong',view.name),e('p',roleText(view.role)+(view.origin==='ai'?' · AI-generated':view.originalHash?' · Original retained':' · Preview source')));
       const actions=e('div',null,'project-actions');
       const review=button('Review',()=>{session.view=view.id;showPage('review');});
       const up=button('↑',()=>{p.views.splice(index,1);p.views.splice(index-1,0,view);remember();renderGallery();});
@@ -347,6 +360,18 @@
     guide();
     const p=session.project,view=activeView(),result=displayedResult();
     if(view)session.view=view.id;
+    const score=result?.scores?.find(s=>s.id===view?.id);
+    hidden('overlapCard',session.page!=='result'||!Number.isFinite(score?.iou));
+    if(!$('overlapCard').hidden){
+      const ring=$('overlapRing'),note=$('fitCheck');
+      ring.style.setProperty('--rate',score.iou*100+'%');
+      ring.querySelector('b').textContent=percent(score.iou);
+      note.querySelector('strong').textContent=view.name+' · '+roleText(view.role);
+      const warning=view.origin==='ai'?'Synthetic concept. Verify with photos.':view.autoMask?'Check the estimated mask.':
+        score.iou<.65?'Weak overlap. Review the outline.':stale(p)&&result===p.accepted?'Inputs have changed.':result.auditError;
+      note.dataset.warn=String(!!warning);
+      note.querySelector('p').textContent=warning||'Mismatch '+percent(1-score.iou)+' · '+format(result.fov,1)+'° FOV';
+    }
     const editing=session.page==='review'||session.page==='patch';
     const noPhoto=!view;
     const buttons=$('projectFilmstrip');buttons.replaceChildren();
@@ -404,6 +429,7 @@
       $('projectResultText').textContent=candidate?'Review this geometry before accepting.'
         :p.accepted?(stale(p)?'Inputs changed. Showing the previously accepted fit.':p.accepted.units):'Fit the chair from at least two traced photos.';
       hidden('projectAccept',!candidate);hidden('followCurveLabel',!candidate);
+      hidden('projectExportOpen',candidate);
       $('projectExportOpen').disabled=!p.accepted||candidate;
       $('projectAudit').disabled=!p.accepted||candidate||Boolean(jobs.audit);
       renderEvidence();
@@ -704,6 +730,7 @@
       if(r.attempts.some(t=>t.error))warning.push('A search failed. The best valid attempt was kept.');
     }
     if(r){
+      if(r.views.some(v=>v.origin==='ai'))warning.push('Includes generated references. Check results against real photographs.');
       const skipped=r.views.filter(v=>v.maskSkipped);
       if(skipped.length)warning.push('No usable mask for '+skipped.map(v=>v.name).join(', ')+'. These photos were excluded from scoring. Trace them and retry.');
       if(stale(p)&&r===p.accepted)warning.push('Inputs changed since acceptance.');
@@ -1572,8 +1599,8 @@
       fields:result.params,fov:result.fov,fitLoss:result.loss,geometryScores:result.scores,
       nativeAudit:result.nativeRawReport?stem+'-native.json':null,
       scoringMaterial:result.textureValidation?.mode==='texture'?'Accepted appearance':'Fixed albedo',
-      views:result.views.map(({id,name,role,originalHash,orientation,sourceWidth,sourceHeight,outline,occlusion,landmarks,autoMask,segmentation})=>({
-        id,name,role,originalHash,orientation,sourceWidth,sourceHeight,outline,occlusion,landmarks,autoMask,segmentation,camera:result.poses[id],
+      views:result.views.map(({id,name,role,originalHash,orientation,sourceWidth,sourceHeight,origin,outline,occlusion,landmarks,autoMask,segmentation})=>({
+        id,name,role,originalHash,orientation,sourceWidth,sourceHeight,origin,outline,occlusion,landmarks,autoMask,segmentation,camera:result.poses[id],
         nativeView:(result.nativeViews??[]).includes(id)?'view-'+result.nativeViews.indexOf(id):null
       })),
       patch:{
@@ -1730,6 +1757,62 @@
     $('editMotion').click();
   };
   $('editMotion').onclick=()=>$('studioProject').onclick(true);
+  // Narrow project boundary. AI tools never receive store handles or native bridge objects.
+  window.FitLabProjectAI={
+    current:()=>session.project,
+    result:()=>session.project?displayedResult():null,
+    selected:()=>session.view,
+    busy:()=>!!(jobs.worker||jobs.preparing||jobs.audit||jobs.extraction||openImport),
+    async update(p,changes,input=false){
+      if(!p||session.project!==p||this.busy())throw Error('Reopen the project after the current job finishes.');
+      const next={...p,...changes};
+      if(input){next.inputRevision++;delete next.fitIssue}
+      if(!await remember(next))throw Error('Storage full. No changes saved.');
+      Object.assign(p,next);
+      if(session.project===p)showPage(input&&p.views.length?'review':session.page);
+    },
+    async fit(p,signal){
+      if(!p||session.project!==p||this.busy())throw Error('Finish any active job before fitting.');
+      if(p.views.filter(v=>v.role==='fit').length<2)throw Error('Add at least two Fit views.');
+      const old=p.candidate;
+      await runFit(true);
+      const worker=jobs.worker;
+      while(worker&&jobs.worker===worker){
+        if(signal.aborted){cancelJob();throw Error('Fit stopped.')}
+        await new Promise(resolve=>setTimeout(resolve,80));
+      }
+      if(!p.candidate||old===p.candidate)throw Error(p.fitIssue||'Fit cancelled.');
+    },
+    async audit(p,signal){
+      if(!p||session.project!==p||this.busy()||!p.accepted||p.candidate||stale(p))
+        throw Error('Accept the current fit and finish any pending job first.');
+      if(!window.FitLabNative?.auditProject)throw Error('Native screen-array requires the ARM64 build.');
+      await startAudit(false);
+      const audit=jobs.audit;
+      while(audit&&jobs.audit===audit){
+        if(signal.aborted){cancelJob();throw Error('Audit stopped.')}
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      if(p.accepted.auditError||!p.accepted.nativeReport)throw Error(p.accepted.auditError||'Audit unavailable.');
+      return p.accepted.nativeReport.warnings||[];
+    },
+    async addReference(url,file,width,height){
+      const current=session.project,p=current||createProject('AI chair concept');
+      if(this.busy()||p.views.length>=8)throw Error('Choose a project with a free photo slot.');
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),
+        n=>n.toString(16).padStart(2,'0')).join('');
+      const view=photoItem({originalHash:hash,originalBytes:file.size,name:'AI concept '+(p.views.length+1),url,originalFile:file,
+        sourceWidth:width,sourceHeight:height,previewWidth:width,previewHeight:height},p.views.length,{origin:'ai',role:'holdout'});
+      const next={...p,inputRevision:p.inputRevision+1,views:[...p.views,view]};
+      delete next.fitIssue;
+      if(!await remember(next))throw Error('Project storage full. Use Save PNG.');
+      if(session.project!==current)return;
+      Object.assign(p,next);
+      if(!current)openProject(p);
+      session.view=view.id;showPage('photos');
+    },
+    savePNG:data=>exportArtifact({name:'fitlab-concept.png',binary:true,data,type:'image/png'})
+  };
   window.FitLabProjectBack=()=>{
     if($('grammarDialog').open){$('grammarClose').click();return true}
     if(window.FitLabCloseField?.() || window.FitLabCloseCurves?.())return true;

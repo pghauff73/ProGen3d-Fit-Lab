@@ -1,5 +1,7 @@
 # ProGen3D Fit Lab for Android
 
+Fit Lab 1.1 adds a blue and white photo workspace, optional OpenAI project tools and prompt-to-PNG generation. Read the [connection guide and design prompts](../docs/design/README.md) before sharing project data. Local fitting still works offline.
+
 Fit Lab 1.0 adds a guided Android photo workflow, five fitting strategies, per-view diagnostics, an editable P3D chair grammar and keyframed Studio playback. Follow the [photo-to-motion guide](PHOTO-TO-GRAMMAR.md) for controls, results, export formats and limits. The existing offline activation key still works.
 
 ## Version 0.9.0
@@ -70,7 +72,7 @@ adb shell am start -n au.com.progen3d.fitlab/.FitLabActivity
 
 The crypto script verifies the upstream OpenSSL archive before building the arm64 static library. Set `FITLAB_OPENSSL_DIR` to an override containing an Android arm64 `libcrypto.a` and its `include/` if needed. To build the JavaScript reference workspace for other ABIs or on a host without native dependencies, add `-PfitLabReferenceOnly` to the Gradle command.
 
-The app supports Android 8.0 (API 26) and later with an up-to-date Android System WebView. Its manifest requests no permissions. The bundled fitting workspace runs offline.
+The app supports Android 8.0 (API 26) and later with an up-to-date Android System WebView. The manifest requests INTERNET for optional OpenAI requests. WebView network loads stay blocked. The native connection only posts to OpenAI’s Responses and image generation endpoints after activation and session setup. The bundled fitting workspace runs offline.
 
 ## Match the bundled chair legs
 

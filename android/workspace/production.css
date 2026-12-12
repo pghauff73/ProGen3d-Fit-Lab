@@ -11,7 +11,6 @@
 #projectApp .production-hero h1{line-height:1.08;color:white;text-wrap:balance}
 .production-hero small,.grammar-sheet small{letter-spacing:.15em;font-size:11px;font-weight:750;color:#9de5d4}
 #projectApp .production-hero p{color:#d1e6e8;max-width:45ch;font-size:14px}
-.production-hero svg{position:absolute;right:1%;width:30%;height:88%;top:6%;z-index:-1}
 #projectApp #quickPhotos{background:#a5f1d6;border:0;color:#0a3736;padding-inline:18px;font-weight:700}
 #projectApp .project-card{background:white;border-color:#d4e2e2;overflow-wrap:anywhere}
 #projectApp .project-card img{object-fit:contain;background:#f3f6f7}
