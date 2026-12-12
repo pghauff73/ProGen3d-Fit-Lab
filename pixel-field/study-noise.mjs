@@ -15,7 +15,7 @@ function python(code,...args){
   return p.stdout;
 }
 const sites=JSON.parse(python('import csv,json,sys;print(json.dumps(list(csv.DictReader(open(sys.argv[1])))))',
-  fileURLToPath(new URL('results/seeds.csv',atlas))));
+  fileURLToPath(new URL('../docs/pixel-field/noise-sites.csv',import.meta.url))));
 const clear=n=>Number.isFinite(n)?Number(n.toFixed(6)):'';
 const rows=[];
 function measure(im,view,site,kind,x,y,angle){
