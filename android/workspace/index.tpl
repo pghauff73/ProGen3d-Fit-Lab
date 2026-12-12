@@ -262,6 +262,7 @@ self.onmessage = ({data}) => {
 };
 </script>
 <script>/* @include chair-model.js */</script>
+<script>/* @include field-records.js */</script>
 <script>/* @include project-store.js */</script>
 <script>/* @include project-texture.js */</script>
 <script>/* @include pixel-neighbors.js */</script>
