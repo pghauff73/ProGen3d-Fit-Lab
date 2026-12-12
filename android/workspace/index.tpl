@@ -81,6 +81,7 @@
    <div class="project-actions">
     <button id="projectNew" class="project-primary">New chair project</button>
     <button id="projectSample">Open sample</button>
+    <button id="curveHome">Auto fit · Dining chair</button>
     <button id="fieldHome">Pixel Field · Chair seam</button>
     <button id="flowHome" hidden>Inspect connected pixels</button>
     <button id="legStudyHome" hidden>Match bundled chair legs</button>
@@ -99,7 +100,7 @@
     </div>
     <label class="project-field">Project name <input id="projectName" type="text" maxlength="70"></label>
     <div id="projectGallery" class="project-gallery"></div>
-    <div class="project-actions"><button id="fieldGallery">Pixel Field</button><button id="projectReview" class="project-primary">Review views</button></div>
+    <div class="project-actions"><button id="curveProject">Auto fit curves</button><button id="fieldGallery">Pixel Field</button><button id="projectReview" class="project-primary">Review views</button></div>
    </div>
    <div id="projectWork" class="project-page project-work" hidden>
     <div class="project-tools" id="projectViewTools">
@@ -155,7 +156,7 @@
     <section id="projectResultTools" class="project-panel" hidden>
      <div class="project-section-head">
       <div><h2 id="projectResultTitle">Accepted result</h2><p id="projectResultText"></p></div>
-      <div class="project-actions"><button id="projectAccept" class="project-primary" hidden>Accept fit</button><button id="projectExportOpen" class="project-primary">Export</button></div>
+      <div class="project-actions"><button id="curveResult">Auto fit curves</button><button id="projectAccept" class="project-primary" hidden>Accept fit</button><button id="projectExportOpen" class="project-primary">Export</button></div>
      </div>
      <div class="project-actions" id="projectOverlayControls" hidden>
       <label class="project-inline">Opacity <input type="range" id="projectOpacity" min="10" max="100" value="65"></label>
@@ -252,6 +253,34 @@
  <p id="projectStatus" class="project-status" role="status" hidden></p>
 </section>
 
+<dialog class="lab-window" id="curveDialog" aria-labelledby="curveTitle">
+  <div class="lab-bar"><strong id="curveTitle">Auto fit · 3D Bézier curves</strong><button id="curveClose">Close</button></div>
+  <div class="curve-body">
+    <section>
+      <div class="lab-line">
+        <select id="curvePick" aria-label="Camera view"></select><button id="curveOrbit">Orbit 3D</button>
+        <button id="curveOut" aria-label="Zoom out">−</button><button id="curveIn" aria-label="Zoom in">+</button>
+      </div>
+      <canvas id="curveCanvas" width="800" height="740" aria-label="Chair and measured edges. Drag in orbit mode to rotate."></canvas>
+      <div class="lab-line">
+        <label><input id="curveOverlay" type="checkbox" checked> Original</label>
+        <label><input id="curveDots" type="checkbox" checked> Samples</label>
+        <label><input id="curveHandles" type="checkbox"> 3D handles</label>
+      </div>
+      <p class="curve-key"><b>Original</b> · <b>Fitted</b> · navy fit points · orange check points · purple linked traces</p>
+    </section>
+    <section class="curve-panel">
+      <div id="curveMessage" role="status"></div><h3 id="curveSummary"></h3>
+      <div class="lab-line"><button class="lab-primary" id="curveRun">Auto fit</button><button id="curveStop">Stop</button><button id="curveCompare">Show original</button></div>
+      <table><thead><tr><th>Current view</th><th>Original</th><th>Fitted</th></tr></thead><tbody id="curveScores"></tbody></table>
+      <p id="curveInfo"></p>
+      <details><summary>Lock curves before fitting</summary><div id="curveLocks"></div></details>
+      <div class="lab-line"><button id="curveKeep" class="lab-primary">Save candidate</button><button id="curveUndo">Undo save</button></div>
+      <div class="lab-line"><button id="curveDownload">Export P3D</button><button id="curveWire">Wire P3D</button><button id="curveControls">Controls JSON</button></div>
+      <p id="curveNote"></p>
+    </section>
+  </div>
+</dialog>
 <dialog class="lab-window" id="fieldDialog" aria-labelledby="fieldTitle">
   <div class="lab-bar"><strong id="fieldTitle">Pixel Field</strong><button id="fieldClose">Close</button></div>
   <div class="lab-line" id="fieldActions">
@@ -284,4 +313,5 @@ self.onmessage = ({data}) => {
 <script>/* @include leg-study.js */</script>
 <script>/* @include flow-ui.js */</script>
 <script>/* @include field-ui.js */</script>
+<script>/* @include curve-ui.js */</script>
 </body></html>

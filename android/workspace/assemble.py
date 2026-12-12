@@ -1,6 +1,8 @@
 """Assemble the offline Fit Lab workspace or refresh its packaged copy."""
 import argparse
 import re
+import csv
+import base64
 import json
 import runpy
 from pathlib import Path
@@ -13,6 +15,27 @@ includes = re.compile(r"/\* @include ([a-zA-Z0-9_-]+\.(?:js|css)) \*/")
 def assets():
     field = runpy.run_path(str(project.parent/'pixel-field/build.py'))['html']
     data = {'field':field.replace('<html lang="en">','<html class="embedded" lang="en">')}
+    engine = project.parent / 'screen-array'
+    example = engine / 'examples/automatic-chair'
+    source = json.loads((example / 'study.json').read_text(encoding='utf8'))
+    chair = {k: source[k] for k in ('paths','wire','grammar')}
+    with (example / 'silhouettes.csv').open() as scores:
+        iou = list(csv.DictReader(scores))
+    with (example / 'held-out-views.csv').open() as checks:
+        held = list(csv.DictReader(checks))
+    chair['views'] = []
+    for i,v in enumerate(source['views']):
+        photo = base64.b64encode((example / f'views/{i+1:02}.webp').read_bytes()).decode()
+        chair['views'].append(dict(cam=v['cam'], label=v['label'], points=v['points'],
+            keys=list(v['edges']), role='fit + check', photo='data:image/webp;base64,'+photo,
+            withheld=[float(held[i][k]) for k in ('original_mean_px','fitted_mean_px')],
+            iou=[float(iou[i][k]) for k in ('iou_original','iou_refit')]))
+    data['chair'] = chair
+    def shared(name):
+        source = (engine / 'bezier' / name).read_text(encoding='utf8')
+        return re.sub(r'^import .*?$|^export ', '', source, flags=re.M)
+    data['solver'] = '\n'.join([(workspace / 'chair-model.js').read_text(encoding='utf8'),
+        shared('fit3d.mjs'), shared('match.mjs'), (workspace / 'curve-worker.js').read_text(encoding='utf8')])
     # User inputs are never added here. Only build-time, trusted local content is included.
     return ('window.FitLabAssets='+json.dumps(data, ensure_ascii=False, separators=(',',':')).replace('<','\\u003c')+';\n').encode()
 

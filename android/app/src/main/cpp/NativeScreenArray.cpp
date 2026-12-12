@@ -31,3 +31,25 @@ Java_au_com_progen3d_fitlab_NativeScreenArray_fit(JNIEnv* env, jclass, jstring m
         return nullptr;
     }
 }
+
+extern "C" JNIEXPORT jdoubleArray JNICALL
+Java_au_com_progen3d_fitlab_NativeScreenArray_curveOwners(
+        JNIEnv* env, jclass, jdoubleArray triangles, jdoubleArray probes)
+{
+    if (!triangles || !probes) return nullptr;
+    auto a=env->GetArrayLength(triangles), b=env->GetArrayLength(probes);
+    if (a>8192 || b>4096) return nullptr;
+    try {
+        std::vector<double> t(a), p(b);
+        env->GetDoubleArrayRegion(triangles,0,a,t.data());
+        if (env->ExceptionCheck()) return nullptr;
+        env->GetDoubleArrayRegion(probes,0,b,p.data());
+        if (env->ExceptionCheck()) return nullptr;
+        const auto owners=screenArrayCurveOwners(t,p);
+        jdoubleArray out=env->NewDoubleArray(b);
+        if (out) env->SetDoubleArrayRegion(out,0,b,owners.data());
+        return out;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
+}

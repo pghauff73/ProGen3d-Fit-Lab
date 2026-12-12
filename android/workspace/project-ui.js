@@ -1400,6 +1400,12 @@
     const text=(name,data,type='text/plain')=>({name:stem+name,data,type});
     const obj=text('.obj',chair.obj(mesh)),grammar=text('.p3d',chair.grammar(result.params,result.scale,sourceLight));
     const items=[['OBJ mesh',obj],['P3D grammar',grammar]];
+    const curves=window.FitLabSavedCurves?.(p);
+    if(curves && result===p.accepted){
+      items.push(['Curve grammar',text('-curves.p3d',curves.after)]);
+      items.push(['Curve controls',text('-controls.json',JSON.stringify({version:1,controls:curves.paths,
+        scores:curves.scores,changed:curves.changed,cameras:curves.views.map(v=>v.cam)}),'application/json')]);
+    }
     const fields=FitLabFields.pack(p);
     if(fields.views.length)items.push(['Pixel Field records',text('-fields.json',JSON.stringify(fields),'application/json')]);
     if(result.nativeRawReport)items.push(['Native screen-array JSON',text('-native.json',result.nativeRawReport,'application/json')]);

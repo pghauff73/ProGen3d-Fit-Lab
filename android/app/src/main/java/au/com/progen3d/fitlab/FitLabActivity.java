@@ -70,7 +70,7 @@ public final class FitLabActivity extends Activity {
             return;
         }
         handlingBack = true;
-        current.evaluateJavascript("Boolean(window.FitLabCloseFlow?.() || window.FitLabCloseLegStudy?.() || window.FitLabProjectBack?.())", value -> {
+        current.evaluateJavascript("Boolean(window.FitLabCloseCurves?.() || window.FitLabCloseField?.() || window.FitLabCloseFlow?.() || window.FitLabCloseLegStudy?.() || window.FitLabProjectBack?.())", value -> {
             handlingBack = false;
             if (!Boolean.parseBoolean(value)) FitLabActivity.super.onBackPressed();
         });
@@ -281,6 +281,22 @@ public final class FitLabActivity extends Activity {
 
     public final class NativeFits {
         private boolean running;
+
+        @JavascriptInterface
+        public synchronized boolean queryCurves(int id, String request) {
+            if (running || activeNativeFits != this || request == null || request.length() > 400000) return false;
+            running = true;
+            NativeScreenArray.queryCurves(request, result -> runOnUiThread(() -> deliverCurves(id,result)));
+            return true;
+        }
+
+        private synchronized void deliverCurves(int id, JSONObject result) {
+            running = false;
+            if (activeNativeFits == this && web != null) {
+                web.evaluateJavascript("window.FitLabCurveOwners?.(" + id + ",JSON.parse("
+                        + JSONObject.quote(result.toString()) + "))", null);
+            }
+        }
 
         @JavascriptInterface
         public synchronized boolean runSample() {

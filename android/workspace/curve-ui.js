@@ -1,0 +1,226 @@
+(()=> {
+  'use strict';
+  const $=id=>document.getElementById(id), dialog=$('curveDialog'), store=FitLabFieldProject;
+  const canvas=$('curveCanvas'),g=canvas.getContext('2d'),fix=v=>v==null?'—':v.toFixed(2);
+  let model,project,photos=[],active=true,view=0,worker,epoch=0,serial=0,queryId=0,stamp;
+  let orbit=false,yaw=-.61,pitch=.36,zoom=1,drag,locked=[];
+  const status=s=>{$('curveMessage').textContent=s};
+  const identity=p=>JSON.stringify([p.inputRevision,p.accepted?.id,p.views.map(v=>[v.id,v.originalHash,v.pixelField?.revision])]);
+  const mean=rows=>{const valid=rows.filter(p=>p.n);return valid.length?valid.reduce((s,p)=>s+p.mean,0)/valid.length:null};
+  function toggle(busy){
+    for(const el of $('curveLocks').querySelectorAll('input'))el.disabled=busy;
+    $('curveRun').disabled=busy;$('curveStop').disabled=!busy;
+    $('curveKeep').disabled=busy||!model||!active;
+    $('curveUndo').disabled=busy||!project?.curveAccepted;
+    $('curveCompare').disabled=busy||!model;
+    $('curveCompare').textContent=active?'Show original':'Show fitted';
+    $('curveDownload').disabled=busy||!model;
+    $('curveControls').disabled=busy||!model;
+    $('curveWire').disabled=busy||!model?.wire;
+    $('curveWire').hidden=Boolean(project);
+  }
+  function stop(){
+    ++epoch;
+    worker?.terminate();worker=null;queryId=0;toggle(false);
+  }
+  $('curveStop').onclick=()=>{stop();status('Stopped. Kept the previous fit.')};
+  function line(points,color,width=2){
+    g.strokeStyle=color;g.lineWidth=width;g.beginPath();points.forEach(([x,y])=>g.lineTo(x,y));g.stroke();
+  }
+  function spatial(){
+    const paths=active?model.paths:model.original;
+    const all=Object.values(paths).flat();
+    const bounds=[0,1,2].map(i=>[Math.min(...all.map(p=>p[i])),Math.max(...all.map(p=>p[i]))]);
+    const factor=canvas.height*.78*zoom/Math.max(...bounds.map(([a,b])=>b-a));
+    function rotate(p){
+      const [x,y,z]=p.map((v,i)=>v-(bounds[i][0]+bounds[i][1])/2);
+      const a=x*Math.cos(yaw)-z*Math.sin(yaw),b=x*Math.sin(yaw)+z*Math.cos(yaw);
+      return [canvas.width/2+factor*a,canvas.height/2-factor*(y*Math.cos(pitch)-b*Math.sin(pitch))];
+    }
+    for(const [key,ctrl] of Object.entries(paths)){
+      const points=ctrl.map(rotate),changed=model.changed.includes(key);
+      if(changed && $('curveHandles').checked){
+        line(points,'#c47235',1.3);
+        g.fillStyle='#9c4215';
+        for(const [x,y] of points)g.fillRect(x-3,y-3,6,6);
+      }
+      g.beginPath();g.moveTo(...points[0]);g.bezierCurveTo(...points.slice(1).flat());
+      g.strokeStyle=changed?'#007972':'#6b8094';g.lineWidth=changed?3:1.4;g.stroke();
+    }
+  }
+  function draw(){
+    if(!model)return;
+    const w=canvas.width,h=canvas.height;
+    g.fillStyle='#edf3f5';g.fillRect(0,0,w,h);
+    if(orbit){spatial();return}
+    const v=model.views[view],c=v.cam,im=photos[view];
+    const sc=Math.min(w/c.width,h/c.height)*zoom;
+    g.save();g.translate(w/2,h/2);g.scale(sc,sc);g.translate(-c.width/2,-c.height/2);
+    if(im?.naturalWidth)g.drawImage(im,0,0,c.width,c.height);
+    for(const [k,pts] of Object.entries(v.projected)){
+      if(!active||$('curveOverlay').checked)line(pts,'#d32b68',4/sc);
+      if(active)line(model.adjusted[view][k],'#00c7bc',2.6/sc);
+    }
+    if($('curveDots').checked)for(const p of v.points){
+      g.fillStyle=p.linked?'#783cd5':p.role==='check'?'#ff9e19':'#193b66';
+      const size=(p.role==='check'?5:3)/sc;g.fillRect(p.x-size/2,p.y-size/2,size,size);
+    }
+    g.restore();
+  }
+  function review(){
+    if(!model)return;
+    const {changed,scores,views}=model,v=views[view],s=scores.check;
+    $('curvePick').value=String(view);
+    const pair=[s.before[view],s.after[view]];
+    const rows=[['Check mean · px',...pair.map(p=>fix(p.mean))],['Check RMS · px',...pair.map(p=>fix(p.rms))],
+      ['Fit mean · px',fix(scores.fit.before[view].mean),fix(scores.fit.after[view].mean)]];
+    if(v.iou&&!model.locked.length)rows.push(['Mask IoU · %',...v.iou.map(n=>fix(n*100))]);
+    if(v.withheld&&!model.locked.length)rows.push(['Withheld view · px',...v.withheld.map(fix)]);
+    if(v.mask)rows.push(['Base mask IoU · %',fix(v.mask.iou*100),'—']);
+    const body=$('curveScores');body.replaceChildren();
+    for(const row of rows){
+      const tr=document.createElement('tr');
+      row.forEach(x=>{const td=document.createElement('td');td.textContent=x;tr.append(td)});
+      body.append(tr);
+    }
+    const worse=views.map((v,i)=>s.after[i].mean>s.before[i].mean?i+1:null).filter(Boolean);
+    $('curveSummary').textContent=(active?'Fitted':'Original')+' · '+changed.length+' / '+Object.keys(model.paths).length+
+      ' curves adjusted · '+fix(mean(s.before))+' → '+fix(mean(s.after))+' px across check views';
+    const held=views.map((v,i)=>v.role==='holdout'?i:-1).filter(i=>i>=0);
+    if(project&&held.length){
+      const avg=group=>fix(mean(held.map(i=>group[i])));
+      $('curveSummary').textContent+=' · Holdout cameras '+avg(s.before)+' → '+avg(s.after)+' px';
+    }
+    $('curveInfo').textContent=pair[0].n+' check points · '+v.cam.width+' × '+v.cam.height+' · FOV '+fix(v.cam.vfov_deg)+'°'+
+      (project?' · '+v.hidden+' hidden samples · '+v.linked+' linked trace points':'')+
+      (worse.length?' · Higher error in views '+worse.join(', '):'');
+    $('curveNote').textContent=project?model.initialization+'. '+(model.native?'Native screen-array':'Browser')+
+      ' depth checks. Project edges come from working previews and linked original-resolution trace points. Base IoU excludes added sweeps. Verify camera alignment before saving.':
+      'The ten views use fixed cameras and nominal scale. With all curves unlocked, withholding each camera in turn raised mean error from 2.02 to 2.82 px. Keep the original for new views. Mask IoU and withheld scores apply only to the unlocked fit.';
+    draw();
+  }
+  function show(r){
+    model=r;active=true;
+    $('curvePick').replaceChildren(...r.views.map((v,j)=>new Option((j+1)+' · '+v.label+' · '+v.role,j)));
+    $('curveLocks').replaceChildren();
+    for(const key of Object.keys(r.original)){
+      const label=document.createElement('label'),box=document.createElement('input');
+      box.type='checkbox';box.checked=locked.includes(key);
+      box.onchange=()=>{locked=box.checked?[...locked,key]:locked.filter(k=>k!==key);status('Run Auto fit to apply these locks.')};
+      label.append(box,document.createTextNode(key));$('curveLocks').append(label);
+    }
+    toggle(false);review();
+  }
+  async function input(v,i){
+    const photo=photos[i];await photo.decode();
+    const h=360,w=Math.round(h*photo.naturalWidth/photo.naturalHeight);
+    if(w<30||w>1024)throw Error('Use a chair portrait or landscape photo.');
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+    const ctx=cv.getContext('2d');ctx.drawImage(photo,0,0,w,h);
+    const rgba=ctx.getImageData(0,0,w,h).data;
+    const mask=poly=>poly?.length>=3?FitLabChair.mask(poly,w,h):null;
+    let target=mask(v.outline);
+    if(!target && v.fixtureMask){
+      const bitmap=new Image();bitmap.src=v.fixtureMask;await bitmap.decode();
+      ctx.imageSmoothingEnabled=false;ctx.drawImage(bitmap,0,0,w,h);
+      const a=ctx.getImageData(0,0,w,h).data;
+      target=Uint8Array.from({length:w*h},(_,j)=>a[j*4]>127?1:0);
+    }
+    const field=v.pixelField;
+    const trace=(field?.trace||[]).map(p=>({x:(p.x+.5)*w/field.source.width,
+      y:(p.y+.5)*h/field.source.height,tx:p.tx,ty:p.ty}));
+    return {id:v.id,label:v.name,width:w,height:h,role:v.role,orbit:v.orbit,marks:v.landmarks,
+      target,exclude:mask(v.occlusion),rgba,trace};
+  }
+  window.FitLabCurveOwners=(id,payload)=>{
+    if(worker&&queryId===id){queryId=0;worker.postMessage({owners:payload.hits||null})}
+  };
+  async function run(){
+    stop();const ticket=epoch;
+    toggle(true);status('Preparing fit views…');
+    try{
+      let data;
+      if(project){
+        if(project.views.length<2)throw Error('Add at least two views first.');
+        stamp=identity(project);
+        const r=project.accepted?.inputRevision===project.inputRevision?project.accepted:null;
+        const params=r?.params||project.params,scale=r?.scale||(project.scaleMM?project.scaleMM/1000/params.width:1);
+        data={locked,views:await Promise.all(project.views.map(input)),native:!!window.FitLabNative?.queryCurves,
+          params,poses:r?.poses,scale,fov:r?.fov||project.fov,refine:project.refine};
+      }else data={study:FitLabAssets.chair,locked};
+      if(ticket!==epoch)return;
+      const url=URL.createObjectURL(new Blob([FitLabAssets.solver],{type:'text/javascript'}));
+      worker=new Worker(url);URL.revokeObjectURL(url);
+      worker.onerror=e=>{if(ticket===epoch){stop();status('Fit failed. '+e.message)}};
+      worker.onmessage=({data})=>{
+        if(ticket!==epoch)return;
+        if(data.query){
+          queryId=++serial;
+          if(!FitLabNative.queryCurves(queryId,JSON.stringify({version:1,...data.query})))worker.postMessage({owners:null});
+          return;
+        }
+        if(data.progress){status(data.progress);return}
+        stop();
+        if(data.error){status(data.error);return}
+        if(project&&identity(project)!==stamp){status('Inputs changed. Run again.');return}
+        data.result.locked=[...locked];show(data.result);status('Review the projected curves before saving.');
+      };
+      worker.postMessage(data);
+    }catch(e){if(ticket===epoch){stop();status(e.message)}}
+  }
+  function open(p){
+    project=p;model=null;active=true;locked=[];orbit=false;zoom=1;view=p?0:6;
+    $('curveOrbit').textContent='Orbit 3D';$('curveKeep').hidden=$('curveUndo').hidden=!p;
+    $('curvePick').replaceChildren();
+    for(const k of ['curveScores','curveLocks','curveSummary','curveInfo','curveNote'])$(k).replaceChildren();
+    g.clearRect(0,0,canvas.width,canvas.height);dialog.showModal();
+    photos=(p?.views||FitLabAssets.chair.views).map(v=>{
+      const im=new Image();im.onload=draw;im.src=v.url||v.photo;return im;
+    });
+    if(p && p.curveAccepted?.stamp===identity(p)){stamp=p.curveAccepted.stamp;locked=p.curveAccepted.locked;show(p.curveAccepted.result);status('Saved fit. Run Auto fit to try another candidate.')}
+    else run();
+  }
+  $('curveKeep').onclick=async()=>{
+    if(!model||!active||!project)return;
+    if(stamp!==identity(project)){status('Inputs changed. Run again.');return}
+    const accepted={result:model,stamp,locked:[...model.locked]};
+    if(await store.edit(project,{curveAccepted:accepted,curvePrevious:project.curveAccepted||null})){
+      status('Saved as a separate curve revision. The original chair remains available.');toggle(false);
+    }else status('Storage unavailable. Export the candidate instead.');
+  };
+  $('curveUndo').onclick=async()=>{
+    const prev=project.curvePrevious;
+    if(!prev || prev.stamp!==identity(project)){
+      if(await store.edit(project,{curveAccepted:null,curvePrevious:null})){
+        active=false;toggle(false);review();status('Restored the original chair.');
+      }
+      return;
+    }
+    if(await store.edit(project,{curveAccepted:prev,curvePrevious:null})){locked=prev.locked;show(prev.result);status('Restored the previous curve revision.')}
+  };
+  function save(file,data){
+    if(window.FitLabAndroid){status(FitLabAndroid.saveText(file,data)?'Choose a destination.':'Finish the pending save first.');return}
+    const a=document.createElement('a');a.download=file;a.href=URL.createObjectURL(new Blob([data]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  }
+  $('curveDownload').onclick=()=>save('chair-'+(active?'fitted':'original')+'.p3d',active?model.after:model.grammar);
+  $('curveWire').onclick=()=>save('curves.p3d',active?model.wireAfter:model.wire);
+  $('curveControls').onclick=()=>save('curve-controls.json',JSON.stringify({version:1,controls:active?model.paths:model.original,
+    scores:model.scores,changed:model.changed,cameras:model.views.map(v=>v.cam)},null,2));
+  $('curveRun').onclick=run;
+  $('curveCompare').onclick=()=>{active=!active;toggle(false);review()};
+  $('curvePick').onchange=e=>{view=Number(e.target.value);review()};
+  $('curveOrbit').onclick=()=>{orbit=!orbit;zoom=1;$('curveOrbit').textContent=orbit?'Photo':'Orbit 3D';draw()};
+  for(const id of ['curveDots','curveOverlay','curveHandles'])$(id).onchange=draw;
+  canvas.onpointerdown=e=>{if(!orbit)return;drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
+  canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.012;pitch+=(e.clientY-drag[1])*.012;drag=[e.clientX,e.clientY];draw()};
+  canvas.onlostpointercapture=()=>drag=null;
+  function magnify(s){zoom=Math.max(.6,Math.min(6,zoom*s));draw()}
+  canvas.onwheel=e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*.001))};
+  $('curveIn').onclick=()=>magnify(1.25);$('curveOut').onclick=()=>magnify(.8);
+  $('curveClose').onclick=()=>dialog.close();
+  dialog.onclose=()=>{stop();photos=[];model=null;project=null};
+  window.FitLabSavedCurves=p=>p.curveAccepted?.stamp===identity(p)?p.curveAccepted.result:null;
+  window.FitLabCloseCurves=()=>{if(!dialog.open)return false;dialog.close();return true};
+  $('curveHome').onclick=()=>open(null);
+  for(const id of ['curveProject','curveResult'])$(id).onclick=()=>open(store.current());
+})();

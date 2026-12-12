@@ -279,5 +279,29 @@ final class NativeScreenArray {
         }
     }
 
+    private static native double[] curveOwners(double[] triangles, double[] probes);
+
+    private static double[] coordinates(JSONArray values, int limit) throws JSONException {
+        if (values.length() > limit) throw new JSONException("Oversized probe input");
+        double[] result = new double[values.length()];
+        for (int i=0;i<result.length;i++) result[i]=values.getDouble(i);
+        return result;
+    }
+
+    static void queryCurves(String request, ResultCallback callback) {
+        WORKER.execute(() -> {
+            try {
+                JSONObject input = new JSONObject(request);
+                if (input.getInt("version") != 1) throw new JSONException("Unknown probe format");
+                double[] hits = curveOwners(coordinates(input.getJSONArray("triangles"),8192),
+                        coordinates(input.getJSONArray("probes"),4096));
+                if (hits == null) throw new JSONException("Invalid geometry");
+                callback.completed(new JSONObject().put("hits",new JSONArray(hits)));
+            } catch (RuntimeException | JSONException failure) {
+                callback.completed(errorResult("Visibility query failed"));
+            }
+        });
+    }
+
     static native byte[] fit(String manifestPath) throws IOException;
 }
