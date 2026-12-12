@@ -1,6 +1,7 @@
 """Run with python and Playwright plus Chromium. No server or photo upload required."""
 import os
 from pathlib import Path
+from activation_fixture import activated_workspace
 from playwright.sync_api import sync_playwright
 from tempfile import TemporaryDirectory
 asset=Path(__file__).resolve().parents[1]/'app/src/main/assets/workspace.html'
@@ -11,7 +12,8 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
     page.set_default_timeout(8500)
     errors=[]
     page.on('pageerror',lambda e: (errors.append(str(e)),print(e,flush=True)))
-    page.route('http://localhost/workspace',lambda route:route.fulfill(content_type='text/html',body=asset.read_bytes()))
+    response=activated_workspace(page,asset)
+    page.route('http://localhost/workspace',lambda route:route.fulfill(content_type='text/html',body=response))
     page.goto('http://localhost/workspace')
     page.click('#clockHome')
     f=page.frame_locator('#exampleContent iframe')

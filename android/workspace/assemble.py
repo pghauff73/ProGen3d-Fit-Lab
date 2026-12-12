@@ -49,7 +49,7 @@ def assets():
 def assemble():
     template = (workspace / "index.tpl").read_bytes().decode("utf-8")
     return includes.sub(
-        lambda marker: (workspace / marker[1]).read_bytes().decode("utf-8"), template
+        lambda marker: ((project.parent / 'pixel-field' if marker[1]=='activation.js' else workspace) / marker[1]).read_bytes().decode("utf-8"), template
     ).encode("utf-8")
 
 

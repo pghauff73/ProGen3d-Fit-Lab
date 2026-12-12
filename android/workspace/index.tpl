@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111719"><meta name="color-scheme" content="dark"><title>ProGen3D Fit Lab · Live workspace</title>
 <style>/* @include studio.css */</style><style>/* @include field.css */</style><style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style><style>/* @include flow.css */</style></head><body>
+<noscript>Enable JavaScript to activate ProGen3D Fit Lab.</noscript>
+<template id="licensedContent" data-product="Fit Lab">
 <header class="brandbar"><div class="brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="m16 2 12 7v14l-12 7-12-7V9zM4 9l12 7 12-7M16 16v14M10 5.5l12 7"/></svg></div><h1>ProGen3D <strong>Fit Lab</strong></h1><span class="headerfile">Chair.p3d</span><span class="status" id="status"><i></i><span>Ready</span></span></header>
 <button id="projectReturn" hidden aria-label="Return to Fit Lab projects">Projects</button>
 <main id="workspace" aria-label="Floating panel workspace"></main>
@@ -81,6 +83,7 @@
    <div class="project-actions">
     <button id="projectNew" class="project-primary">New chair project</button>
     <button id="projectSample">Open sample</button>
+    <button id="manageActivation">Activation</button>
     <button id="flowHome" hidden>Inspect connected pixels</button>
     <button id="legStudyHome" hidden>Match bundled chair legs</button>
    </div>
@@ -370,4 +373,6 @@ self.onmessage = ({data}) => {
 <script>/* @include examples.js */</script>
 <script id="referenceWorker" type="text/plain">/* @include reference-worker.js */</script>
 <script>/* @include studio-ui.js */</script>
+</template>
+<script>/* @include activation.js */</script>
 </body></html>

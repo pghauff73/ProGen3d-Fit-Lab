@@ -1,5 +1,9 @@
 # ProGen3D Fit Lab for Android
 
+## Version 0.9.0
+
+All APK variants and the browser workspace require an offline activation key. On a clean device the activation test checks that native tools are unavailable. Activate the app before running the full workspace instrumentation suite. See the [activation guide](../licensing/README.md).
+
 ## Version 0.8.0
 
 Use **Rendering studio → Light** for HDR calibration and **Trace** for a path-traced reference. Open **Pixel Field → Material noise models** to compare surfaces and registered photo pairs. See the [guide and validation](../docs/pixel-field/reference.md).

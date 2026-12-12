@@ -1,5 +1,7 @@
 # Pixel Field
 
+The standalone and embedded editions use the same [signed offline activation](../licensing/README.md) as Fit Lab. For a static server use HTTPS or localhost.
+
 Open **Material noise models** for separate RGB variance curves, fitted Winthrop examples and your own photo pairs. See the [method and held-out results](../docs/pixel-field/reference.md).
 
 The [surface noise study](../docs/pixel-field/studio.md) describes the source-pixel predictor, empirical error intervals and uncorrected Y profile checks. Open **Chair seam** and scroll to **Surface noise & prediction**.

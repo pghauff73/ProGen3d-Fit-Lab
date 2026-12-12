@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {fixture} from './activation-fixture.mjs';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
 import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
@@ -10,8 +11,12 @@ const androidDir=join(dirname(fileURLToPath(import.meta.url)),'..');
 const asset=join(androidDir,'app/src/main/assets/workspace.html');
 const nativeAdapter=join(androidDir,'tests/project-native-adapter.py');
 const profile=await mkdtemp('/tmp/fitlab04-browser-');
-const body=await readFile(asset,'utf8');
+const keys=fixture();
+const original=await readFile(asset,'utf8');
+const pin=original.match(/const publicKey = '([A-Za-z0-9+/=]+)'/)[1];
+const body=original.replaceAll(pin,keys.pub);
 const adapter=`<script>
+localStorage.setItem('progen3d.fitlab.activation.v1',${JSON.stringify(keys.valid)});
 window.browserErrors=[];
 window.addEventListener('error',e=>browserErrors.push(e.message));
 window.addEventListener('unhandledrejection',e=>browserErrors.push(String(e.reason)));

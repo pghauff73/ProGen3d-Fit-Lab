@@ -3,6 +3,7 @@ package au.com.progen3d.fitlab;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Color;
@@ -60,6 +61,57 @@ public final class FitLabActivity extends Activity {
     private String pendingName;
     private File pendingFile;
     private boolean handlingBack;
+    private final Handler activationHandler = new Handler(Looper.getMainLooper());
+    private volatile Activation activation;
+    private long licenseUntil = -1;
+
+    /** The only bridge attached to a locked WebView. */
+    public final class Activation {
+        private final SharedPreferences prefs = getSharedPreferences("activation", MODE_PRIVATE);
+
+        @JavascriptInterface public String current() {
+            return activation == this ? prefs.getString("license", "") : "";
+        }
+
+        @JavascriptInterface public boolean store(String token) {
+            if (activation != this || token == null) return false;
+            if (!token.isEmpty() && licensedUntil(token) < 0) return false;
+            SharedPreferences.Editor edit = prefs.edit();
+            if (token.isEmpty()) edit.remove("license");
+            else edit.putString("license", token);
+            if (!edit.commit()) return false;
+            // Never reuse a privileged WebView after a change of licence.
+            activationHandler.post(() -> {
+                if (activation == this) {
+                    disposeWorkspace();
+                    openWorkspace();
+                }
+            });
+            return true;
+        }
+    }
+
+    private static long licensedUntil(String token) {
+        return LicenseVerifier.expiry(token, BuildConfig.ACTIVATION_SPKI, System.currentTimeMillis());
+    }
+
+    private final Runnable expiryCheck = this::checkExpiry;
+    private void checkExpiry() {
+        activationHandler.removeCallbacks(expiryCheck);
+        if (web == null || licenseUntil <= 0) return;
+        long remaining = licenseUntil - System.currentTimeMillis();
+        if (remaining <= 0) {
+            disposeWorkspace();
+            openWorkspace();
+        } else {
+            activationHandler.postDelayed(expiryCheck, Math.min(remaining, 60000L));
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        checkExpiry();
+    }
 
     @Override
     @SuppressWarnings("deprecation")
@@ -151,6 +203,22 @@ public final class FitLabActivity extends Activity {
                         new ByteArrayInputStream(new byte[0]));
             }
         });
+        activation = new Activation();
+        web.addJavascriptInterface(activation, "FitLabLicense");
+        licenseUntil = licensedUntil(activation.current());
+        if (licenseUntil >= 0) attachWorkspaceBridges();
+        if (licenseUntil > 0) activationHandler.post(expiryCheck);
+        try (InputStream source = getAssets().open("workspace.html");
+             ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+            copy(source, bytes);
+            String page = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+            web.loadDataWithBaseURL(LOCAL_ORIGIN, page, "text/html", "UTF-8", null);
+        } catch (IOException e) {
+            Toast.makeText(this, "Could not open the bundled workspace.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void attachWorkspaceBridges() {
         activeExports = new LocalExports();
         web.addJavascriptInterface(activeExports, "FitLabAndroid");
         activePatchPhotos = new PatchPhotos();
@@ -163,14 +231,6 @@ public final class FitLabActivity extends Activity {
             activeNativeFits = new NativeFits();
             web.addJavascriptInterface(activeNativeFits, "FitLabNative");
         }
-        try (InputStream source = getAssets().open("workspace.html");
-             ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-            copy(source, bytes);
-            String page = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
-            web.loadDataWithBaseURL(LOCAL_ORIGIN, page, "text/html", "UTF-8", null);
-        } catch (IOException e) {
-            Toast.makeText(this, "Could not open the bundled workspace.", Toast.LENGTH_LONG).show();
-        }
     }
 
     private void showWorkspaceRecovery() {
@@ -181,6 +241,9 @@ public final class FitLabActivity extends Activity {
     }
 
     private void disposeWorkspace() {
+        activationHandler.removeCallbacks(expiryCheck);
+        activation = null;
+        licenseUntil = -1;
         WebView old = web;
         if (old == null) return;
         if (pixelStudy != null) {
