@@ -55,7 +55,7 @@ function readObservations(image,cx,cy,channel){
       const role=Math.abs(rx)>=25?'train':Math.abs(rx)<=22&&Math.abs(ry)>=13?'calibrate':
         Math.abs(rx)<=9&&Math.abs(ry)<=9?'check':'gap';
       const value=scalar(rgb);
-      points.push({x:rx,y:ry,role,rgb,value,prediction:scalar(predicted),estimate:scalar(predicted),plain:scalar(plain),
+      points.push({x:rx,y:ry,role,rgb,neighborRGB:predicted,value,prediction:scalar(predicted),estimate:scalar(predicted),plain:scalar(plain),
         activity:Math.sqrt(energy/4),error:value-scalar(predicted)});
     }
   }

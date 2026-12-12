@@ -87,7 +87,7 @@
    <section class="examples" aria-labelledby="examplesLabel">
     <h2 id="examplesLabel">Offline examples</h2>
     <div class="example-choices">
-      <button id="studioHome"><b>Rendering studio</b><span>HDR lighting · materials · cameras</span></button>
+      <button id="studioHome"><b>Rendering studio</b><span>HDR calibration · path tracing</span></button>
       <button id="curveHome"><b>Dining chair</b><span>Auto fit 3D curves · 10 views</span></button>
       <button id="fieldHome"><b>Pixel Field</b><span>Measure seams · predict noise</span></button>
       <button id="clockHome"><b>Orange clock</b><span>Set the time · play the recorded tick</span></button>
@@ -281,7 +281,7 @@
    <div class="st-stage" id="stStage">
     <div id="stCrop"><canvas id="stCanvas" aria-label="3D chair. Drag to orbit, right drag to pan and scroll or pinch to zoom."></canvas>
     <img alt="" id="stPhoto" hidden><div id="stGuides" hidden></div></div>
-    <div id="stGPU"></div>
+    <div id="stGPU"></div><div id="stTraceBadge" hidden></div>
    </div>
    <div class="st-foot">
     <span id="stHint">Drag to orbit · Right drag to pan · Pinch or scroll to zoom</span>
@@ -368,5 +368,6 @@ self.onmessage = ({data}) => {
 <script>/* @include field-ui.js */</script>
 <script>/* @include curve-ui.js */</script>
 <script>/* @include examples.js */</script>
+<script id="referenceWorker" type="text/plain">/* @include reference-worker.js */</script>
 <script>/* @include studio-ui.js */</script>
 </body></html>

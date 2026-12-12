@@ -1,3 +1,4 @@
+import {measureProbe,calibrateProbe,sphereDirection} from './probe.mjs';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
@@ -49,6 +50,28 @@ function radiance(bytes){
   if(hdr.width!==+dim[2]||hdr.height!==+dim[1]||hdr.data.length!==hdr.width*hdr.height*4)throw Error('Invalid HDR dimensions.');
   const img=panorama(hdr.data,hdr.width,hdr.height);
   img.flipY=true;return img;
+}
+
+function readSky(source){
+  const {width,height,data}=source.image;
+  const rgb=new Float32Array(width*height*3);
+  for(let j=0;j<height;j++)for(let x=0;x<width;x++){
+    const p=4*((source.flipY?height-j-1:j)*width+x);
+    for(let i=0;i<3;i++)rgb[(j*width+x)*3+i]=T.DataUtils.fromHalfFloat(data[p+i]);
+  }
+  return {width,height,data:rgb};
+}
+function adjustedSky(sky,gains){
+  const data=new Uint16Array(sky.width*sky.height*4);
+  for(let i=0,j=0;i<sky.data.length;i+=3,j+=4){
+    for(let k=0;k<3;k++){
+      const value=sky.data[i+k]*gains[k];
+      if(!(value>=0&&value<=65504))throw Error('Calibrated light exceeds the half-float range. Check the meter units.');
+      data[j+k]=T.DataUtils.toHalfFloat(value);
+    }
+    data[j+3]=T.DataUtils.toHalfFloat(1);
+  }
+  return panorama(data,sky.width,sky.height);
 }
 
 // Combine a periodic weave or grain with a deterministic fine-scale relief.
@@ -132,7 +155,8 @@ function geometry(part,id,unit){
   return geo;
 }
 const composite=`
-uniform sampler2D frame, depthMap;
+uniform sampler2D frame, depthMap, pathMap;
+uniform float pathWidth;
 uniform float nearZ,farZ,focus,aperture,glow,shade,vignette,scale;
 uniform bool ortho;
 uniform int mode;
@@ -168,13 +192,14 @@ void main(){
   }
   vec3 rgb=blur/count*(1.-min(.7,shade*occlusion/12.))+glow*bloom/12.;
   rgb*=1.-vignette*smoothstep(.18,.76,length(vUv-.5));
+  if(vUv.x<pathWidth)rgb=texture2D(pathMap,vUv).rgb;
   gl_FragColor=vec4(rgb,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 function screenPass(){
   const uniforms={};
-  for(const key of ['frame','depthMap','nearZ','farZ','focus','aperture','glow','shade','vignette','mode','ortho','scale','texel'])uniforms[key]={value:0};
+  for(const key of ['frame','pathMap','pathWidth','depthMap','nearZ','farZ','focus','aperture','glow','shade','vignette','mode','ortho','scale','texel'])uniforms[key]={value:0};
   const material=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:composite});
   return new T.Mesh(new T.PlaneGeometry(2,2),material);
@@ -242,24 +267,107 @@ export function createStudio(canvas,model,report,materialFactory){
   };
   controls.addEventListener('change',()=>{
     if(updating||!config)return;
-    Object.assign(config,angles());report({pose:angles()});draw();
+    invalidate();Object.assign(config,angles());report({pose:angles()});draw();
   });
-  function environment(name){
-    if(envName===name)return;
-    const source=name==='custom'?custom:lightsphere(name);
-    if(!source)throw Error('Select the HDR file on this device first.');
+  let rawSky,sky,stats,sourceName,customHash;
+  function environment(name,calibration){
+    const id=name==='custom'?customHash:name;
+    const active=calibration?.source===id?calibration:null;
+    const signature=JSON.stringify([id,active?.gains]);
+    if(envName===signature)return;
+    if(sourceName!==id){
+      let source;
+      if(name==='custom')source=custom;
+      else if(name==='photo'){
+        const bytes=Uint8Array.from(atob(globalThis.FitLabAssets.probe),c=>c.charCodeAt(0));
+        source=radiance(bytes.buffer);
+      }else source=lightsphere(name);
+      if(!source)throw Error('Select the HDR file on this device first.');
+      const raw=readSky(source);
+      if(source!==custom)source.dispose();
+      stats=measureProbe(raw);rawSky=raw;sourceName=id;
+    }
+    const source=adjustedSky(rawSky,active?.gains||[1,1,1]);
+    sky=active?readSky(source):rawSky;
     if(hdr){
       const next=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
       next.fromEquirectangularTexture(renderer,source);
       const gen=new T.PMREMGenerator(renderer),nextFiltered=gen.fromCubemap(next.texture);
       gen.dispose();env?.dispose();filtered?.dispose();env=next;filtered=nextFiltered;
       scene.environment=filtered.texture;
-      if(source!==custom)source.dispose();
-    }else{
-      scene.environment=null;
-      if(source!==custom)source.dispose();
     }
-    envName=name;
+    source.dispose();envName=signature;
+  }
+  let reference=null,split=0,worker=null,aspectAtStart=null;
+  function stopTrace(){
+    if(worker)worker.terminate();
+    worker=null;
+  }
+  function invalidate(){
+    if(!worker&&!reference)return;
+    stopTrace();reference?.dispose();reference=null;split=0;
+    report({cleared:true});
+  }
+  function traceReference({size,samples,bounces,softness}){
+    if(closed||lost||config.mode!=='beauty')throw Error('Choose PBR render to start a reference.');
+    invalidate();render();
+    const w=canvas.width,h=canvas.height,ratio=size/Math.max(w,h);
+    aspectAtStart=w/h;
+    const width=Math.max(1,Math.round(w*ratio)),height=Math.max(1,Math.round(h*ratio));
+    const material=m=>({
+      color:m.color.toArray(),metal:m.metalness,rough:m.roughness,ior:m.ior||1.5,
+      sheen:m.sheen||0,coat:m.clearcoat||0,coatRough:m.clearcoatRoughness||.12,
+      prob:.2+.6*m.metalness
+    });
+    // Parts and trim use world-space vertices. The floor is a separate plane.
+    const meshes=[...parts,...(seams.visible?seams.children:[])].map(o=>({
+      p:o.geometry.attributes.position.array,n:o.geometry.attributes.normal.array,
+      index:o.geometry.index?.array,material:material(o.material)
+    }));
+    const rotation=cam.quaternion.clone();
+    cam.rotateZ(config.roll*rad);cam.updateMatrixWorld();
+    const corner=new T.Vector3(-1,-1,-1).unproject(cam);
+    const camera={origin:cam.position.toArray(),ortho:cam===parallel,corner:corner.toArray(),
+      dx:new T.Vector3(1,-1,-1).unproject(cam).sub(corner).toArray(),
+      dy:new T.Vector3(-1,1,-1).unproject(cam).sub(corner).toArray(),
+      forward:cam.getWorldDirection(new T.Vector3()).toArray()};
+    cam.quaternion.copy(rotation);cam.updateMatrixWorld();
+    const color=lamp=>({power:lamp.intensity,color:lamp.color.toArray()});
+    const lights={
+      key:{...color(key),direction:key.position.clone().sub(center).normalize().toArray(),
+        cosAngle:Math.cos(softness*rad),shadow:key.castShadow},
+      panel:{...color(panel),position:panel.position.toArray(),area:panel.width*panel.height,
+        normal:new T.Vector3(0,0,-1).applyQuaternion(panel.quaternion).toArray(),
+        dx:new T.Vector3(panel.width,0,0).applyQuaternion(panel.quaternion).toArray(),
+        dy:new T.Vector3(0,panel.height,0).applyQuaternion(panel.quaternion).toArray()},
+      rim:{...color(rim),position:rim.position.toArray(),direction:center.clone().sub(rim.position).normalize().toArray(),
+        range:rim.distance,outer:Math.cos(rim.angle),inner:Math.cos(rim.angle*(1-rim.penumbra))},
+      fill:{power:fill.intensity,ground:fill.groundColor.toArray(),sky:fill.color.toArray()}
+    };
+    const code=document.getElementById('referenceWorker').textContent;
+    const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+    try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+    const current=worker;
+    worker.onerror=e=>{if(worker===current){invalidate();report({error:e.message||'Could not run the reference worker.'})}};
+    worker.onmessage=({data})=>{
+      if(current!==worker)return;
+      if(!reference){
+        // Half float supports linear sampling on mobile without OES_texture_float_linear.
+        reference=new T.DataTexture(new Uint16Array(width*height*4),width,height,T.RGBAFormat,T.HalfFloatType);
+        reference.minFilter=reference.magFilter=T.LinearFilter;
+        split=1;
+      }
+      const out=reference.image.data;
+      for(let i=0;i<out.length;i++)out[i]=T.DataUtils.toHalfFloat(Math.min(65504,data.frame[i]));
+      reference.needsUpdate=true;
+      if(data.pass===samples)stopTrace();
+      report({trace:true,pass:data.pass,samples,width,height,triangles:data.triangles});
+      draw();
+    };
+    worker.postMessage({width,height,unit,meshes,camera,lights,bounces,samples,
+      floor:floor.visible?{y:floor.position.y,material:material(floor.material)}:null,
+      sky:{...sky,visible:config.sky&&hdr,angle:config.envAngle,power:hdr?config.ibl:0,
+        backdrop:new T.Color(config.backdrop).toArray()}});
   }
   function frameSize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -274,6 +382,7 @@ export function createStudio(canvas,model,report,materialFactory){
   function render(){
     if(closed||lost||!config||!frameSize())return;
     const c=config,aspect=canvas.width/canvas.height;
+    if((reference||worker)&&Math.abs(aspect-aspectAtStart)>.005)invalidate();
     const y=c.distance*unit*Math.tan(c.fov*rad*.5);
     Object.assign(cam,{near:unit*.01,far:unit*55,aspect,fov:c.fov,left:-y*aspect,right:y*aspect,top:y,bottom:-y});
     cam.updateProjectionMatrix();
@@ -287,7 +396,7 @@ export function createStudio(canvas,model,report,materialFactory){
     renderer.render(scene,cam);
     cam.quaternion.copy(q);
     renderer.setRenderTarget(null);
-    const data={frame:target.texture,depthMap:target.depthTexture,nearZ:cam.near,farZ:cam.far,ortho:cam===parallel,
+    const data={frame:target.texture,pathMap:reference||target.texture,pathWidth:split,depthMap:target.depthTexture,nearZ:cam.near,farZ:cam.far,ortho:cam===parallel,
       focus:c.focus*unit,scale:unit,aperture:c.aperture,glow:c.glow,shade:c.ao,vignette:c.vignette,
       texel:new T.Vector2(1/target.width,1/target.height),mode:c.mode==='normals'?1:c.mode==='depth'?2:0};
     for(const [k,v] of Object.entries(data))pass.material.uniforms[k].value=v;
@@ -305,9 +414,9 @@ export function createStudio(canvas,model,report,materialFactory){
     cam.lookAt(controls.target);controls.update();updating=false;
   }
   function apply(c,move=false){
-    config=c;
+    invalidate();config=c;
     if(lost||closed)return;
-    environment(c.env);
+    environment(c.env,c.calibration);
     if(move)pose(c);
     scene.environmentIntensity=c.ibl;
     scene.environmentRotation.y=scene.backgroundRotation.y=c.envAngle*rad;
@@ -338,22 +447,38 @@ export function createStudio(canvas,model,report,materialFactory){
     }
     draw();
   }
-  function loss(e){e.preventDefault();lost=true;report({error:'WebGL paused. Waiting for the graphics context.'})}
+  function loss(e){e.preventDefault();invalidate();lost=true;report({error:'WebGL paused. Waiting for the graphics context.'})}
   function restore(){lost=false;envName=null;apply(config,true)}
   canvas.addEventListener('webglcontextlost',loss);canvas.addEventListener('webglcontextrestored',restore);
   const resize=new ResizeObserver(draw);resize.observe(canvas);
-  return {apply,unit,center:center.toArray(),hdr,loadHDR(bytes){
+  return {apply,unit,center:center.toArray(),hdr,
+  traceReference,stopTrace,resetTrace(){invalidate();draw()},
+  compare(value){if(reference){split=value;draw()}},
+  customId(){return customHash},
+  sphereDirection,
+  probe(){return {...stats,source:sourceName}},
+  calibrate(values){
+    const result=calibrateProbe(stats,values);
+    const test=adjustedSky(rawSky,result.gains);test.dispose();
+    return {...result,source:sourceName};
+  },
+  loadHDR(bytes){
     if(!hdr)throw Error('This GPU cannot render HDR cubemaps.');
-    const next=radiance(bytes);custom?.dispose();custom=next;envName=null;
+    const next=radiance(bytes);
+    let hash=2166136261;
+    for(const b of new Uint8Array(bytes))hash=Math.imul(hash^b,16777619);
+    customHash='local-'+(hash>>>0).toString(16);
+    custom?.dispose();custom=next;envName=null;
   },async linearEXR(){
     if(!hdr||lost||closed||config.mode!=='beauty')throw Error('Choose PBR render on an HDR-capable GPU.');
     render();
     // ZIPS encodes single scanlines. Three r180 pads partial 16-row ZIP
     // blocks, which corrupts the last rows when the height is not a multiple of 16.
+    if(reference&&split>0)return new EXRExporter().parse(reference,{compression:2});
     return new EXRExporter().parse(renderer,target,{compression:2});
   },snapshot(){if(lost||closed)throw Error('Graphics unavailable');render();return canvas.toDataURL('image/png')},
   dispose(){
-    closed=true;cancelAnimationFrame(frame);resize.disconnect();controls.dispose();
+    closed=true;invalidate();cancelAnimationFrame(frame);resize.disconnect();controls.dispose();
     canvas.removeEventListener('webglcontextlost',loss);canvas.removeEventListener('webglcontextrestored',restore);
     for(const o of [...parts,...seams.children,floor,pass]){
       o.geometry.dispose();o.material.userData.texture?.dispose();o.material.dispose();

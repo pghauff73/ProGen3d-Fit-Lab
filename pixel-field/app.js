@@ -60,7 +60,7 @@ const sizeButtons = [...document.querySelectorAll('[data-size]')];
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 let point = null;
 let size = Number(sizeButtons.find((button) => button.getAttribute('aria-pressed') === 'true').dataset.size);
-let imageName = '';
+let imageName = '',materialSource;
 let last = null;
 let imageRequest = 0;
 let viewer = null;
@@ -1112,7 +1112,7 @@ function update() {
   byId('export').disabled = !neighborhood.samples.length;
   curvedRGBExport.hidden = !neighborhood.curvatureModel || !neighborhood.curvedAreas.size;
   fillDistanceGrid(neighborhood, viewMax);
-  refreshNoise(point,neighborhood,imageRequest);
+  refreshNoise(point,neighborhood,imageRequest,materialSource);
   updateBottomPanel();
   drawYProfiles(neighborhood, viewMax);
   syncSweepControls();
@@ -1157,6 +1157,7 @@ async function loadImage(url, displayName, demo = false, preset = null, file = n
     centerY.max = imageHeight - 1;
     pixels.drawImage(image, 0, 0);
     imageName = displayName;
+    materialSource={width:imageWidth,height:imageHeight,id:host?.view?.hash||host?.view?.id||key};
     if (!host?.view) loadRidge(key + '-' + imageWidth + 'x' + imageHeight);
     byId('image-name').textContent = displayName;
     byId('image-name').title = demo ? 'Demo photo from Unsplash' : displayName;
