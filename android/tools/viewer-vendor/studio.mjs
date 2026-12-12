@@ -240,10 +240,12 @@ export function createStudio(canvas,model,report,materialFactory){
   for(const [key,points] of Object.entries(model.paths||{})){
     if(model.rings && !['postL','postR','sideL','sideR','rearSeam','join'].includes(key))continue;
     const path=new T.CubicBezierCurve3(...points.map(p=>new T.Vector3(...p)));
-    const edge=new T.Mesh(new T.TubeGeometry(path,40,unit*.0017,8),accent);
+    const edge=new T.Mesh(new T.TubeGeometry(path,32,model.radii?.[key]??unit*.0017,8),accent);
     edge.castShadow=true;seams.add(edge);
   }
-  scene.add(seams);
+  const subject=new T.Group();
+  subject.add(...parts,seams);
+  scene.add(subject);
   const floor=new T.Mesh(new T.PlaneGeometry(unit*90,unit*90),new T.MeshStandardMaterial({color:0x969da5,roughness:.84}));
   floor.rotation.x=-Math.PI/2;floor.position.y=box.min.y-unit*.001;floor.receiveShadow=true;scene.add(floor);
   const key=new T.DirectionalLight(),fill=new T.HemisphereLight(0xe6efff,0xb89d82),rim=new T.SpotLight(0xe2efff);
@@ -319,9 +321,11 @@ export function createStudio(canvas,model,report,materialFactory){
       sheen:m.sheen||0,coat:m.clearcoat||0,coatRough:m.clearcoatRoughness||.12,
       prob:.2+.6*m.metalness
     });
-    // Parts and trim use world-space vertices. The floor is a separate plane.
+    // Bake the current rigid pose for the CPU reference without changing source buffers.
+    subject.updateMatrixWorld(true);
     const meshes=[...parts,...(seams.visible?seams.children:[])].map(o=>({
-      p:o.geometry.attributes.position.array,n:o.geometry.attributes.normal.array,
+      p:o.geometry.attributes.position.clone().applyMatrix4(o.matrixWorld).array,
+      n:o.geometry.attributes.normal.clone().transformDirection(o.matrixWorld).array,
       index:o.geometry.index?.array,material:material(o.material)
     }));
     const rotation=cam.quaternion.clone();
@@ -418,6 +422,9 @@ export function createStudio(canvas,model,report,materialFactory){
     if(lost||closed)return;
     environment(c.env,c.calibration);
     if(move)pose(c);
+    subject.rotation.y=(c.turn||0)*rad;
+    subject.position.copy(center).sub(center.clone().applyQuaternion(subject.quaternion));
+    subject.position.y+=(c.lift||0)*unit;
     scene.environmentIntensity=c.ibl;
     scene.environmentRotation.y=scene.backgroundRotation.y=c.envAngle*rad;
     scene.background=c.sky&&env?env.texture:new T.Color(c.backdrop);

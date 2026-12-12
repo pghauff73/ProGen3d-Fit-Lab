@@ -2,7 +2,7 @@
   'use strict';
   const $=id=>document.getElementById(id),app=$('projectApp'),chair=window.FitLabChair,store=window.FitLabStore;
   const session={project:null,items:[],page:'projects',view:null,mode:'photo',marker:'outline',cursor:null,evidence:'warnings',textureTab:'sources',neighborSelection:null};
-  const images=new Map(), jobs={worker:null,audit:null,extraction:null};
+  const images=new Map(), jobs={preparing:null,worker:null,audit:null,extraction:null};
   let viewer=null,meshKey='',drawCounter=0,openImport=null,noticeTimer=0,comparison=null,pendingTextureUndo=null;
   const names=['Front','Front left','Left','Rear left','Rear','Front right'];
   const defaultOrbit=index=>({yaw:chair.presetYaw[index%6],pitch:14,distance:1.72,target:.46});
@@ -68,8 +68,8 @@
     });
   }
   function changed(){
-    session.project.inputRevision++;
-    if(jobs.worker||jobs.audit||jobs.extraction)cancelJob('Input changed. The previous accepted result is kept.');
+    session.project.inputRevision++;delete session.project.fitIssue;
+    if(jobs.preparing||jobs.worker||jobs.audit||jobs.extraction)cancelJob('Input changed. The previous accepted result is kept.');
     return remember();
   }
   function photoItem(entry,index,extra={}){
@@ -114,7 +114,8 @@
   function openProject(project){
     closeViewer();images.clear();comparison=null;
     session.project=project;session.view=project.views[0]?.id??null;session.evidence='warnings';
-    showPage(project.accepted?'result':'photos');
+    $('productionReport').open=false;
+    showPage(displayedResult(project)?'result':'photos');
   }
   function showPage(page){
     if(!session.project)return;
@@ -134,7 +135,7 @@
   }
   function renderGallery(){
     const p=session.project;
-    $('projectName').value=p.name;
+    guide();$('projectName').value=p.name;
     $('projectAdd').disabled=p.views.length>=8||Boolean(openImport);
     $('curveProject').disabled=p.views.filter(v=>v.role==='fit').length<2;
     $('fieldGallery').disabled=$('projectReview').disabled=!p.views.length;
@@ -235,15 +236,15 @@
     if(total){progress.max=total;progress.value=0;}else progress.removeAttribute('value');
   }
   function cancelJob(reason='Cancelled. The previous accepted result is kept.'){
-    jobs.worker?.terminate();jobs.worker=null;
+    jobs.preparing=null;jobs.worker?.terminate();jobs.worker=null;
     jobs.audit=null;
     if(jobs.extraction)jobs.extraction.cancelled=true;
     jobs.extraction=null;
-    hidden('projectJob',true);notify(reason);
+    hidden('projectJob',true);notify(reason);guide();
     hidden('projectValidateTexture',false);
   }
   async function toProjects(){
-    if(jobs.worker||jobs.audit||jobs.extraction)cancelJob();
+    if(jobs.preparing||jobs.worker||jobs.audit||jobs.extraction)cancelJob();
     session.project=null;session.page='projects';session.view=null;comparison=null;
     closeViewer();images.clear();await loadProjects();
   }
@@ -305,6 +306,7 @@
     app.hidden=false;$('projectReturn').hidden=true;
     if(session.project&&session.page!=='photos')renderWork();
   };
+  $('quickPhotos').onclick=()=>{openProject(createProject());startImport('photos')};
   $('projectAdd').onclick=()=>startImport('photos');
   $('projectTextureImport').onclick=()=>startImport('texture');
   $('projectNew').onclick=()=>{const project=createProject();openProject(project);remember();};
@@ -342,6 +344,7 @@
     return patchView(photo);
   }
   function renderWork(){
+    guide();
     const p=session.project,view=activeView(),result=displayedResult();
     if(view)session.view=view.id;
     const editing=session.page==='review'||session.page==='patch';
@@ -400,9 +403,9 @@
       $('projectResultTitle').textContent=candidate?'Fit candidate':p.accepted?'Accepted revision '+p.accepted.number:'Chair preview';
       $('projectResultText').textContent=candidate?'Review this geometry before accepting.'
         :p.accepted?(stale(p)?'Inputs changed. Showing the previously accepted fit.':p.accepted.units):'Fit the chair from at least two traced photos.';
-      hidden('projectAccept',!candidate);
-      $('projectExportOpen').disabled=!p.accepted;
-      $('projectAudit').disabled=!p.accepted||Boolean(jobs.audit);
+      hidden('projectAccept',!candidate);hidden('followCurveLabel',!candidate);
+      $('projectExportOpen').disabled=!p.accepted||candidate;
+      $('projectAudit').disabled=!p.accepted||candidate||Boolean(jobs.audit);
       renderEvidence();
     }
     renderStage();
@@ -419,8 +422,8 @@
     if(view.outline.length>=3)target=chair.mask(view.outline,width,height);
     if(view.outline.length>0&&view.outline.length<3)return Promise.resolve({target:null,excluded:null});
     const excluded=view.occlusion.length>=3?chair.mask(view.occlusion,width,height):null;
-    if(target||!view.fixtureMask)return Promise.resolve({target,excluded});
-    return loadImage(view.fixtureMask).then(maskImage=>{
+    if(target||!(view.fixtureMask||view.autoMask))return Promise.resolve({target,excluded});
+    return loadImage(view.fixtureMask||view.autoMask).then(maskImage=>{
       const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
       ctx.imageSmoothingEnabled=false;ctx.drawImage(maskImage,0,0,width,height);
@@ -603,7 +606,8 @@
   for(const node of app.querySelectorAll('[data-mark]'))node.onclick=()=>{session.marker=node.dataset.mark;renderWork();};
   for(const node of app.querySelectorAll('[data-view-mode]'))node.onclick=()=>{session.mode=node.dataset.viewMode;renderWork();};
   $('projectResetView').onclick=()=>{meshKey='';renderStage();};
-  $('studioProject').onclick=async()=>{
+  $('studioProject').onclick=async(e)=>{
+    const openMotion=e===true;
     const p=session.project,model=selectedModel(),patch=model.result?.patch??p.patch;
     let placement=null;
     if(patch.texture&&patch.locked){
@@ -616,7 +620,8 @@
     const matching=curves && model.result===p.accepted && model.result?.inputRevision===p.inputRevision;
     const views=currentViews().map(v=>({label:v.name,photo:v.url,
       cam:{...resultPose(v,model),vfov_deg:model.fov,width:v.previewWidth||v.sourceWidth,height:v.previewHeight||v.sourceHeight}}));
-    window.FitLabStudio({name:p.name,mesh:model.mesh,views,placement,
+    if(openMotion)point(4);
+    window.FitLabStudio({name:p.name,mesh:model.mesh,views,placement,...motionOptions(p),openMotion,onExit:guide,
       paths:matching?Object.fromEntries(curves.changed.map(k=>[k,curves.paths[k]])):null});
   };
   $('projectZoomIn').onclick=()=>viewer?.zoom(.84);
@@ -670,53 +675,165 @@
     };
     label.append(input);$('projectChairFields').append(label);
   }
-  async function fitInputs(project){
-    const views=[];
-    for(const view of project.views){
-      if(!view.fixtureMask&&!view.outline.length){
-        if(view.role==='fit')throw new Error('Trace the complete chair in '+view.name+' or set it to Holdout.');
+  function point(step){
+    const track=$('productionTrack');
+    track.querySelector('i').style.transform='translateX('+step*100+'%)';
+    [...track.querySelectorAll('button')].forEach((el,i)=>el.classList.toggle('current',i===step));
+  }
+  function status(text,warn=false){
+    $('productionState').textContent=text;
+    $('productionReport').classList.toggle('warn',warn);
+  }
+  function guide(){
+    const p=session.project;
+    if(!p)return;
+    const n=p.views.filter(v=>v.role==='fit').length,r=displayedResult();
+    const log=$('productionLog');
+    log.replaceChildren();
+    $('produceChair').disabled=$('produceReview').disabled=n<2||!!openImport;
+    $('stepGrammar').disabled=$('stepMotion').disabled=!!jobs.worker||!!jobs.preparing;
+    $('productionCount').textContent=n<2?'Choose at least two Fit photos.':n+' fit · '+(p.views.length-n)+' held out';
+    $('fieldReview').disabled=$('fieldResult').disabled=!p.views.length;
+    point(jobs.worker||jobs.preparing?1:session.page==='photos'?0:session.page==='review'?1:2);
+    const warning=[];
+    if(r?.attempts){
+      log.append(e('strong','Search results · lower loss is better'));
+      r.attempts.forEach(({label,loss,error,tested,fov},i)=>{
+        log.append(e('p',(r.bestIndex===i?'✓ ':'')+label+' · '+(error?'Skipped · '+error:format(loss,4)+' · '+tested+' tests · '+format(fov,1)+'° FOV')));
+      });
+      if(r.attempts.some(t=>t.error))warning.push('A search failed. The best valid attempt was kept.');
+    }
+    if(r){
+      const skipped=r.views.filter(v=>v.maskSkipped);
+      if(skipped.length)warning.push('No usable mask for '+skipped.map(v=>v.name).join(', ')+'. These photos were excluded from scoring. Trace them and retry.');
+      if(stale(p)&&r===p.accepted)warning.push('Inputs changed since acceptance.');
+      if(!r.scores.some(s=>s.role==='holdout'))warning.push('No scored holdout. Reserve a separate view to test the fit.');
+      if(r.views.some(v=>v.autoMask))warning.push('Check estimated masks in Overlay with Silhouette mismatch on.');
+      if(r.scores.some(s=>s.iou<.65))warning.push('Weak overlap. Check photo angle, outline and occlusions.');
+      if(r.auditError)warning.push(r.auditError);
+      if(r.nativeReport?.warnings?.length)warning.push(r.nativeReport.warnings.length+' screen-array warnings in Fit details.');
+      log.append(e('strong','Photo overlap · intersection over union'));
+      for(const v of r.views){
+        const score=r.scores.find(s=>s.id===v.id);
+        log.append(button(v.name+' · '+roleText(v.role)+' · '+percent(score?.iou)+(v.autoMask?' · estimated':''),()=>{
+          session.view=v.id;showPage('result');session.mode='overlay';$('projectResidual').checked=true;
+          $('productionReport').open=false;renderWork();
+        }));
+      }
+      for(const w of warning)log.append(e('p','⚠ '+w));
+    }
+    const count=p.views.filter(v=>v.pixelField).length;
+    log.append(e('strong','Project tools'));
+    log.append(e('p','Pixel Field · '+count+' saved views · '+p.views.reduce((n,v)=>n+(v.pixelField?.trace?.length||0),0)+' ridge points'));
+    const curves=window.FitLabSavedCurves?.(p);
+    log.append(e('p',curves?curves.changed.length+' fitted 3D curves saved':'No current curve revision'));
+    log.append(e('p','Screen-array · '+(window.FitLabNative?.auditProject?(r?.nativeReport?'native report available':'native audit after auto fit acceptance'):'local geometry checks only · full audit requires the ARM64 app')));
+    log.append(e('p','Auto fit tries five searches on Fit views. Trace difficult outlines in Review. Use Pixel Field to inspect ridges, RGB differences and noise. Accept to audit the geometry and export evidence.'));
+    if(p.fitIssue)log.prepend(e('p',p.fitIssue));
+    if(jobs.worker||jobs.preparing)return;
+    if(p.fitIssue)status(p.fitIssue,true);
+    else if(session.page==='result'&&r)status((r.attempts?.[r.bestIndex]?.label||'Geometry')+' · loss '+format(r.loss,4)+(warning.length?' · ⚠ '+warning[0]:''),!!warning.length);
+    else status(({photos:n<2?'Add photos from two angles':'Ready to generate a chair grammar',review:'Check masks and camera angles',patch:'Compare the same surface across views',result:'Fit or edit the chair grammar'})[session.page]);
+  }
+  function failFit(message){
+    const p=session.project;
+    p.fitIssue=message;
+    notify(message);guide();remember(p);
+    $('projectContent').scrollTop=0;
+  }
+  function highlight(id){
+    if(!id||session.view===id)return;
+    session.view=id;
+    if(session.page==='review'){
+      renderWork();
+      const strip=$('projectFilmstrip'),active=strip.querySelector('[aria-pressed=true]');
+      if(active)strip.scrollLeft+=active.getBoundingClientRect().left-strip.getBoundingClientRect().left;
+    }
+  }
+  async function fitInputs(project,automatic,token){
+    const views=[],snapshots=structuredClone(project.views);
+    for(const [index,view] of snapshots.entries()){
+      if(jobs.preparing!==token)return;
+      if(automatic){
+        highlight(view.id);
+        $('projectJobText').textContent='Checking '+(index+1)+' / '+snapshots.length+' · '+view.name;
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      if(!view.fixtureMask&&!view.outline.length&&!automatic){
+        if(view.role==='fit')throw Error('Trace the complete chair in '+view.name+' or set it to Holdout.');
         continue;
       }
       const image=await loadImage(view.url),h=104,w=Math.max(32,Math.min(176,Math.round(h*image.naturalWidth/image.naturalHeight)));
+      if(automatic&&!view.fixtureMask&&!view.outline.length){
+        const estimate=FitLabAutoMask(image);
+        if(!estimate){
+          view.maskSkipped=true;continue;
+        }
+        view.autoMask=maskPNG(estimate.mask,estimate.w,estimate.h);
+        view.segmentation={threshold:estimate.threshold,coverage:estimate.coverage};
+      }
       const {target,excluded}=await rasterForView(view,image,w,h);
-      if(!target)throw new Error('The outline for '+view.name+' is incomplete.');
+      if(!target)throw Error('The outline for '+view.name+' is incomplete. Add at least three points.');
       views.push({id:view.id,role:view.role,orbit:view.orbit,camera:chair.cameraFromOrbit(view.orbit),
         width:w,height:h,target,excluded,marks:view.landmarks});
     }
-    return views;
+    const failed=snapshots.find(v=>v.maskSkipped&&v.role==='fit');
+    if(failed&&views.filter(v=>v.role==='fit').length<2){
+      highlight(failed.id);
+      throw Error('Cannot isolate '+failed.name+'. Trace its outline in Review, then retry Auto fit.');
+    }
+    return {views,snapshots};
   }
-  $('projectFit').onclick=async ()=>{
+  async function runFit(automatic){
     const p=session.project,inputRevision=p.inputRevision;
-    if(jobs.worker||jobs.audit||jobs.extraction)return;
+    if(jobs.worker||jobs.audit||jobs.extraction||jobs.preparing||openImport)return;
+    const token=jobs.preparing={};
+    delete p.fitIssue;
+    if(automatic){$('productionReport').open=false;showPage('review');status('Checking photo outlines…')}
+    setJob('Preparing photo masks');
     try{
-      const views=await fitInputs(p);
-      if(session.project!==p||p.inputRevision!==inputRevision||jobs.worker)return;
-      const url=URL.createObjectURL(new Blob([$ ('projectWorkerSource').textContent],{type:'text/javascript'}));
-      const worker=new Worker(url);URL.revokeObjectURL(url);jobs.worker=worker;
+      const prepared=await fitInputs(p,automatic,token);
+      if(jobs.preparing!==token||!prepared)return;
+      const {views,snapshots}=prepared;
+      const url=URL.createObjectURL(new Blob([$('projectWorkerSource').textContent],{type:'text/javascript'}));
+      let worker;
+      try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+      jobs.worker=worker;jobs.preparing=null;
       setJob('Scoring chair candidates',1);
-      worker.onerror=()=>{if(jobs.worker===worker)cancelJob('Geometry worker failed.');};
+      worker.onerror=()=>{if(jobs.worker===worker){cancelJob();failFit('Geometry worker failed. Retry with fewer photos.')}};
       worker.onmessage=async ({data})=>{
         if(jobs.worker!==worker||p.inputRevision!==inputRevision)return;
-        if(data.done){
+        if(data.total){
           $('projectProgress').max=data.total;$('projectProgress').value=data.done;
-          $('projectJobText').textContent='Scoring candidates · '+data.done+' / '+data.total;
+          $('projectJobText').textContent=data.label?data.label+(data.best!=null?' · best '+format(data.best,4):''):'Scoring candidates · '+data.done+' / '+data.total;
+          if(data.label)status('➜ '+data.label+' · '+Math.round(100*data.done/data.total)+'%');
+          highlight(data.viewId);
           return;
         }
         worker.terminate();jobs.worker=null;hidden('projectJob',true);
-        if(data.error){notify(data.error);return;}
-        const {params,fov,poses,scores,loss,completed}=data.result,scale=fitScale(p,params);
-        p.candidate={id:crypto.randomUUID(),inputRevision,params,fov,scale,scores,loss,completed,refined:p.refine,
-          views:structuredClone(p.views),units:units(p),patch:structuredClone(p.patch),
+        if(data.error){failFit(data.error);return}
+        const {params,fov,poses,scores,loss,completed,attempts,bestIndex}=data.result,scale=fitScale(p,params);
+        const candidate=p.candidate={id:crypto.randomUUID(),inputRevision,params,fov,scale,scores,loss,completed,
+          attempts,bestIndex,refined:automatic?bestIndex!==0:p.refine,views:snapshots,units:units(p),patch:structuredClone(p.patch),
           poses:Object.fromEntries(Object.entries(poses).map(([id,pose])=>[id,
             {eye:pose.eye.map(x=>x*scale),lookat:pose.lookat.map(x=>x*scale)}]))};
-        // Photos without outlines are still available for independent visual inspection.
-        for(const view of p.candidate.views)p.candidate.poses[view.id]??=chair.cameraFromOrbit(view.orbit,scale);
+        for(const v of snapshots)candidate.poses[v.id]??=chair.cameraFromOrbit(v.orbit,scale);
         await remember(p);
-        if(session.project===p){showPage('result');event('Candidate ready for review.');}
+        if(session.project===p&&p.candidate===candidate&&p.inputRevision===inputRevision){
+          if(automatic)session.view=scores.reduce((a,b)=>a.iou<b.iou?a:b).id;
+          showPage('result');
+          if(automatic){session.mode='overlay';$('projectResidual').checked=true;renderWork()}
+          event('Candidate ready for review.');
+        }
       };
-      worker.postMessage({views,scale:1,fov:p.fov,parameters:p.params,refine:p.refine});
-    }catch(error){notify(error.message);}
-  };
+      worker.postMessage({automatic,views,scale:1,fov:p.fov,parameters:p.params,refine:p.refine});
+    }catch(error){
+      if(jobs.preparing!==token&&!jobs.worker)return;
+      cancelJob();failFit(error.message);
+    }
+  }
+  $('projectFit').onclick=()=>runFit(false);
+  $('produceChair').onclick=$('produceReview').onclick=()=>runFit(true);
   $('projectAccept').onclick=async ()=>{
     const p=session.project,r=p.candidate;
     if(!r||r.inputRevision!==p.inputRevision)return;
@@ -724,8 +841,11 @@
     p.accepted={...r,number:(old?.number||0)+1};
     p.candidate=null;p.params={...r.params};
     p.accepted.geometryIdentity=geometryIdentity(p);
-    if(!await remember(p)){p.accepted=old;p.candidate=r;renderWork();return;}
+    if(!await remember(p)){p.accepted=old;p.candidate=r;if(session.project===p)renderWork();return;}
+    if(session.project!==p)return;
     renderWork();event('Accepted chair revision.');
+    if(r.attempts&&window.FitLabNative?.auditProject)startAudit(false);
+    if($('followCurves').checked)$('curveResult').click();
   };
   const addDetail=(parent,label,value)=>{
     const row=e('p');row.append(e('strong',label+' '),document.createTextNode(String(value)));parent.append(row);
@@ -928,10 +1048,17 @@
       const prepared=await nativeRequest(p,result,withTexture);
       if(jobs.audit!==pending)return;
       pending.ids=prepared.ids;prepared.request.jobId=pending.id;
-      if(!window.FitLabNative.auditProject(JSON.stringify(prepared.request)))throw new Error('Native audit is busy or the input is too large.');
+      const body=JSON.stringify(prepared.request);
+      for(let attempt=0;attempt<3;attempt++){
+        if(jobs.audit!==pending)return;
+        if(window.FitLabNative.auditProject(body))return;
+        setJob('Screen-array busy · retrying '+(attempt+1)+' / 3');
+        await new Promise(resolve=>setTimeout(resolve,350*(attempt+1)));
+      }
+      throw Error('Native audit busy or input too large. Geometry retained. Retry the audit.');
     }catch(error){
       if(jobs.audit!==pending)return;
-      jobs.audit=null;hidden('projectJob',true);notify(error.message);
+      jobs.audit=null;hidden('projectJob',true);result.auditError=error.message;remember(p);notify(error.message);
       if(withTexture)$('projectTextureStatus').textContent=error.message;
       renderWork();
     }
@@ -943,11 +1070,11 @@
     const {project,result,withTexture,ids}=pending;
     if(project!==session.project||result!==project.accepted)return;
     if(data.error){
-      notify(data.error);
+      result.auditError=data.error;remember(project);notify(data.error);
       if(withTexture)$('projectTextureStatus').textContent=data.error;
       renderWork();return;
     }
-    result.nativeViews=ids;result.nativeReport=data.report;result.nativeRawReport=data.nativeRawReport;
+    delete result.auditError;result.nativeViews=ids;result.nativeReport=data.report;result.nativeRawReport=data.nativeRawReport;
     result.nativeGrammar=data.grammar;
     if(data.searchRawReport)result.searchReport=JSON.parse(data.searchRawReport);
     if(withTexture){
@@ -1416,14 +1543,16 @@
   }
   function artifactContents(p,result){
     const stem=safeFilename(p,result),mesh=chair.geometry(result.params,result.scale);
-    const sourceLight=result.nativeGrammar?.split(/\r?\n/).map(line=>line.trim()).find(line=>line.startsWith('Start -> Light('))
-      ?.slice('Start -> '.length);
+    const sourceLight=chair.auditLight(result);
     const text=(name,data,type='text/plain')=>({name:stem+name,data,type});
     const obj=text('.obj',chair.obj(mesh)),grammar=text('.p3d',chair.grammar(result.params,result.scale,sourceLight));
     const items=[['OBJ mesh',obj],['P3D grammar',grammar]];
+    if(result.attempts)items.push(['Fit attempts',text('-search.json',JSON.stringify({attempts:result.attempts,bestIndex:result.bestIndex}),'application/json')]);
+    if(p.motion)items.push(['Motion keyframes',text('-motion.json',JSON.stringify(p.motion),'application/json')]);
+    if(p.grammarDraft?.base===result.id)items.push(['Edited draft',text('-draft.p3d',p.grammarDraft.text)]);
     const curves=window.FitLabSavedCurves?.(p);
     if(curves && result===p.accepted){
-      items.push(['Curve grammar',text('-curves.p3d',curves.after)]);
+      items.push(['Curve grammar',text('-curves.p3d',chair.applyLight(curves.after,sourceLight))]);
       items.push(['Curve controls',text('-controls.json',JSON.stringify({version:1,units:curves.units,controls:curves.paths,
         scores:curves.scores,changed:curves.changed,cameras:curves.views.map(v=>v.cam)}),'application/json')]);
     }
@@ -1443,8 +1572,8 @@
       fields:result.params,fov:result.fov,fitLoss:result.loss,geometryScores:result.scores,
       nativeAudit:result.nativeRawReport?stem+'-native.json':null,
       scoringMaterial:result.textureValidation?.mode==='texture'?'Accepted appearance':'Fixed albedo',
-      views:result.views.map(({id,name,role,originalHash,orientation,sourceWidth,sourceHeight,outline,occlusion,landmarks})=>({
-        id,name,role,originalHash,orientation,sourceWidth,sourceHeight,outline,occlusion,landmarks,camera:result.poses[id],
+      views:result.views.map(({id,name,role,originalHash,orientation,sourceWidth,sourceHeight,outline,occlusion,landmarks,autoMask,segmentation})=>({
+        id,name,role,originalHash,orientation,sourceWidth,sourceHeight,outline,occlusion,landmarks,autoMask,segmentation,camera:result.poses[id],
         nativeView:(result.nativeViews??[]).includes(id)?'view-'+result.nativeViews.indexOf(id):null
       })),
       patch:{
@@ -1535,7 +1664,7 @@
       if(!project||project!==session.project)return false;
       const next={...project,...changes};
       if(!await remember(next))return false;
-      Object.assign(project,next);
+      Object.assign(project,next);guide();
       return true;
     }
   };
@@ -1576,7 +1705,33 @@
       return ok;
     }
   };
+  function motionOptions(p){
+    return {motion:p.motion,saveMotion:motion=>{p.motion=motion;return remember(p)}};
+  }
+  function editGrammar(){
+    const p=session.project,r=displayedResult();
+    point(3);
+    FitLabGrammar.open({project:p,result:r,save:()=>remember(p),exportArtifact,motionOptions:()=>motionOptions(p),
+      point,done:guide});
+  }
+  $('grammarHome').onclick=()=>{openProject(createProject('Chair design'));editGrammar()};
+  $('stepGrammar').onclick=$('editGrammar').onclick=editGrammar;
+  $('stepMotion').onclick=()=>{
+    const p=session.project,r=displayedResult();
+    if(p.grammarDraft?.base===(r?.id??null)){
+      try{
+        const data=FitLabGrammar.parse(p.grammarDraft.text);
+        point(4);
+        FitLabStudio({name:p.name+' · saved draft',...data,views:[],...motionOptions(p),openMotion:true,onExit:guide});
+        return;
+      }catch(error){notify(error.message);editGrammar();return}
+    }
+    if(session.page!=='result')showPage('result');
+    $('editMotion').click();
+  };
+  $('editMotion').onclick=()=>$('studioProject').onclick(true);
   window.FitLabProjectBack=()=>{
+    if($('grammarDialog').open){$('grammarClose').click();return true}
     if(window.FitLabCloseField?.() || window.FitLabCloseCurves?.())return true;
     if(window.FitLabFlowClose?.())return true;
     if(app.hidden){$('projectReturn').click();return true;}

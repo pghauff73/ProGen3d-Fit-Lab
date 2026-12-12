@@ -128,5 +128,5 @@
   dialog.onclose=()=>{cancel();current=null;frame=null;$('fieldContent').replaceChildren()};
   window.FitLabCloseField=()=>{if(!dialog.open)return false;dialog.close();return true};
   $('fieldHome').onclick=()=>open(null);
-  for(const id of ['fieldPatch','fieldGallery'])$(id).onclick=()=>open(projects.current(),projects.selected());
+  for(const id of ['fieldPatch','fieldGallery','fieldResult','fieldReview'])$(id).onclick=()=>open(projects.current(),projects.selected());
 })();

@@ -119,6 +119,12 @@ try{
   const native=await ev('lastAudits[0]');
   assert.ok(native.report?.views.length>=5,JSON.stringify(native));
   assert.equal(native.report.globalPerspective.verticalFovDegrees,40);
+  await click('editGrammar');
+  assert.ok(await ev(`(()=>{const text=document.getElementById('grammarText').value;
+    const result=FitLabFieldProject.current().accepted;
+    return text.includes(FitLabChair.auditLight(result)) && FitLabGrammar.parse(text).mesh.vertices.length===160;
+  })()`));
+  await click('grammarClose');
   await ev("document.querySelector('[data-evidence=camera]').click()");
   assert.match(await contents('projectEvidenceContent'),/Shared vertical FOV.*Camera|Shared vertical FOV/s);
   await ev("document.querySelector('[data-evidence=light]').click()");

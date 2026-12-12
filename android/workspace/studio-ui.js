@@ -12,19 +12,19 @@
     chrome:['Brushed steel','#aec1ca',.36,1,0,.3,0,1.5,.06]
   };
   const looks={soft:'Softboxes',photo:'Studio 08 · HDR',sky:'Daylight',dusk:'Golden hour',dark:'Night studio'};
-  const modes={lit:'Light',finish:'Material',lens:'Camera',film:'Image',trace:'Trace'};
+  const modes={lit:'Light',finish:'Material',lens:'Camera',film:'Image',trace:'Trace',motion:'Motion'};
   const labelMap=Object.fromEntries(Object.entries(fabrics).map(([k,v])=>[k,v[0]]));
   function material(id){
     const [,color,rough,metal,coat,coatRough,sheen,ior,relief]=fabrics[id];
     return {id,color,rough,metal,coat,coatRough,sheen,ior,relief,finish:['oak','walnut'].includes(id)?'wood':'fabric'};
   }
   const home=()=>({yaw:-34,pitch:16,roll:0,distance:2.25,pan:[0,0,0],fov:37,zoom:1,projection:'perspective',shiftX:0,shiftY:0});
-  const defaults=()=>({...home(),env:'soft',mode:'beauty',tone:'aces',ev:-.35,ibl:.65,envAngle:20,sky:false,blur:.45,
+  const defaults=()=>({...home(),turn:0,lift:0,env:'soft',mode:'beauty',tone:'aces',ev:-.35,ibl:.65,envAngle:20,sky:false,blur:.45,
     key:2.55,keyAz:-43,keyEl:49,keyColor:'#fff1dd',rim:5,rimColor:'#d3e7ff',fill:.42,panel:3.8,
     shadow:'soft',floor:true,ground:'#87979f',floorRough:.73,backdrop:'#aabcce',seams:true,
     cloth:material('wool'),frame:material('oak'),aperture:0,focus:2.25,glow:.045,ao:.5,vignette:.24,quality:'auto'});
   const storageKey='fitlab-studio/1';
-  let viewer,model,settings,tab='lit',part='cloth',aspect=null,selection='free',external=false,serial=0;
+  let motion,viewer,model,settings,tab='lit',part='cloth',aspect=null,selection='free',external=false,serial=0;
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n};
   const say=text=>$('Message').textContent=text;
   const group=key=>key.startsWith('m_')?settings[part]:settings;
@@ -45,6 +45,7 @@
       $('PNG').disabled=false;$('EXR').hidden=!event.hdr||settings.mode!=='beauty';
     }
     if(event.pose){
+      motion?.pause();
       for(const key of ['yaw','pitch','distance','zoom'])updateValue(key);
       if(selection!=='free')$('View').value='free';
     }
@@ -64,15 +65,16 @@
     const title=node('span',label);title.id='stLabel'+k;div.append(title);
     const object=group(k),key=prop(k);
     function set(value){
+      motion?.pause();
       if(k==='env')removeCalibration();
       object[key]=value;
       if(k==='env'){draw();panel();return}
-      const motion=['yaw','pitch','roll','projection','distance','fov','shiftX','shiftY','zoom'].includes(k);
-      if(motion)$('View').value='free';
+      const moveCamera=['yaw','pitch','roll','projection','distance','fov','shiftX','shiftY','zoom'].includes(k);
+      if(moveCamera)$('View').value='free';
       if(k==='projection'){settings.zoom=1;panel()}
       if(k==='m_id'){settings[part]=material(value);panel()}
       if(k==='fov'&&$('Focal'))$('Focal').textContent=focal();
-      draw(motion);
+      draw(moveCamera);
     }
     function mount(e,id){e.id='st'+id;e.setAttribute('aria-labelledby',title.id);div.append(e)}
     if(type==='range'){
@@ -225,9 +227,11 @@
     delete settings.calibration;
   }
   function panel(){
+    motion?.pause();
     host.replaceChildren();
     for(const e of $('Tabs').children)e.setAttribute('aria-pressed',String(e.dataset.tab===tab));
-    if(tab==='lit'){
+    if(tab==='motion')motion.show();
+    else if(tab==='lit'){
       heading('Environment');
       if(viewer.hdr){
         choice('env','Cubemap',external?{...looks,custom:'Imported HDR'}:looks);
@@ -346,7 +350,9 @@
     if(dialog.open)return;
     traceState={pass:0};traceOptions={size:256,samples:8,bounces:2,softness:5};
     $('TraceBadge').hidden=true;
-    model=data;serial++;settings=defaults();tab='lit';part='cloth';external=false;
+    model=data;serial++;settings={...defaults(),...data.light};tab=data.openMotion?'motion':'lit';
+    motion=FitLabMotion.create(data,{host,node,draw,heading,help,range,say,download,updateValue,current:()=>settings});
+    part='cloth';external=false;
     $('View').replaceChildren(new Option('Studio camera','free'),new Option('Front','front'),new Option('Side','side'),new Option('Rear','rear'),
       ...model.views.map((v,i)=>new Option((i+1)+' · '+v.label,i)));
     $('EXR').hidden=true;$('EXR').disabled=false;
@@ -403,8 +409,10 @@
     }catch(err){if(ticket===serial)say(err.message)}
     finally{if(ticket===serial)$('EXR').disabled=false}
   };
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)motion?.pause()});
   $('Close').onclick=()=>dialog.close();
   dialog.onclose=()=>{
+    motion?.pause();motion=null;model?.onExit?.();
     serial++;viewer?.dispose();viewer=null;model=null;
     $('Photo').removeAttribute('src');$('Settings').replaceChildren();
     // Reuse the canvas and context on the next visit.

@@ -51,6 +51,7 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         page.click('#curveDownload')
     assert 'SweepDisk(curve(bezier' in event.value.path().read_text()
     assert '(bezier) ->' in event.value.path().read_text()
+    assert page.evaluate('text => Object.keys(FitLabGrammar.parse(text).paths).length',event.value.path().read_text())>0
     if os.environ.get('CURVE_OUTPUT'):
         event.value.save_as(os.environ['CURVE_OUTPUT'])
     page.click('#curveKeep')
