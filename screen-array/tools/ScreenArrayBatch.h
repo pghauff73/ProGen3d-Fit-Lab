@@ -301,3 +301,7 @@ inline std::string batchJsonText(const BatchJsonValue& json)
 BatchJsonValue runScreenArrayBatch(const BatchJsonValue& document,
     const std::map<std::string, std::string>& sceneSources, const std::string& meshSource);
 int runScreenArrayMultiImage(const char* manifestPath, std::ostream& summary);
+
+// Screen-array visibility at continuous Bézier sample locations.
+std::vector<double> screenArrayCurveOwners(const std::vector<double>& triangles,
+                                           const std::vector<double>& probes);

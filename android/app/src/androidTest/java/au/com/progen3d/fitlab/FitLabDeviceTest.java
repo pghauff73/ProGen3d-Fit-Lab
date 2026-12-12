@@ -77,6 +77,21 @@ public final class FitLabDeviceTest {
         fail(message);
     }
 
+    @Test public void curveFitUsesNativeDepthAndPersistsSeparateRevision() throws Exception {
+        assumeTrue(BuildConfig.NATIVE_SCREEN_ARRAY);
+        assertTrue(NativeScreenArray.isAvailable());
+        awaitCondition("!!window.FitLabFieldProject && !!window.FitLabNative", "Fit Lab did not start");
+        evaluate("document.getElementById('projectSample').click(); true");
+        awaitCondition("document.querySelectorAll('#projectGallery article').length===5", "Sample missing");
+        evaluate("document.getElementById('curveProject').click(); true");
+        awaitCondition("document.getElementById('curveNote').textContent.includes('Native screen-array')",
+                "Native visibility was unavailable");
+        evaluate("document.getElementById('curveKeep').click(); true");
+        awaitCondition("!!FitLabFieldProject.current().curveAccepted", "Curve candidate was not saved");
+        assertEquals(Boolean.TRUE,evaluate("FitLabFieldProject.current().curveAccepted.result.after.includes('SweepDisk')"));
+        assertEquals(Boolean.TRUE,evaluate("!FitLabFieldProject.current().accepted"));
+    }
+
     @Test public void originalPixelsRunThroughThePackagedJavaBridge() throws Exception {
         awaitCondition("document.readyState==='complete' && typeof FitLabFlow?.submit==='function'",
                 "Source pixel bridge is absent");

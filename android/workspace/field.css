@@ -14,3 +14,18 @@
 #fieldContent{flex:1;min-height:0}
 #fieldStatus:not(:empty){padding:7px 14px;background:#e2efef;color:#095652;font:600 13px system-ui}
 @media(max-width:560px){.lab-line{gap:5px;padding:6px}.lab-line button{flex:1;font-size:12px;padding:6px}.lab-line select{flex-basis:100%}.lab-bar{padding:6px 10px}}
+.curve-body{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(330px,1fr);gap:14px;align-items:start;min-height:0;overflow:auto;padding:14px;font:15px/1.45 system-ui}
+.curve-body section{min-width:0;background:white;border:1px solid #c6d8e4;border-radius:14px;overflow:hidden}
+.curve-body label,.curve-body summary{display:flex;align-items:center;min-height:48px;gap:6px;cursor:pointer;font-size:14px}
+.curve-body input{width:18px;height:18px;accent-color:#13736e}
+.curve-body .lab-line{padding:7px;gap:6px}
+.curve-body summary{display:list-item;line-height:48px;font-weight:650}
+#curveCanvas{width:100%;max-height:64dvh;object-fit:contain;display:block;background:#edf3f5;touch-action:none}
+.curve-panel{padding:14px;overflow-wrap:anywhere}
+.curve-panel table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.curve-panel td,.curve-panel th{padding:8px 4px;text-align:right;border-bottom:1px solid #cfdfeb}
+.curve-panel td:first-child,.curve-panel th:first-child{text-align:left}
+.curve-key,#curveNote{margin:6px 12px 14px;color:#496077;font-size:14px}
+.curve-key b:first-child{color:#b81050}.curve-key b+b,#curveMessage{color:#006960}
+#curveLocks{display:grid;grid-template-columns:repeat(auto-fit,minmax(144px,1fr))}
+@media(max-width:800px){.curve-body{display:block;padding:6px}.curve-panel{margin-top:8px;padding:10px}.curve-body .lab-line{justify-content:space-between}.curve-body label{font-size:13px;gap:2px}}

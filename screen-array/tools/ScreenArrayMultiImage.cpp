@@ -1,3 +1,4 @@
+#include "CurveVisibility.h"
 #include "ScreenArrayBatch.h"
 #include "sor/MatteRegistry.h"
 
@@ -1130,4 +1131,10 @@ int runScreenArrayMultiImage(const char* manifestPath, std::ostream& summary)
         {"warnings", report.field("warnings")}}});
     summary << '\n';
     return 0;
+}
+
+std::vector<double> screenArrayCurveOwners(const std::vector<double>& triangles,
+                                           const std::vector<double>& probes)
+{
+    return fitlab::curveVisibility(triangles, probes);
 }
