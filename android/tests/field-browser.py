@@ -22,6 +22,9 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
     assert '361 test pixels' in f.locator('#noise-status').inner_text()
     assert f.locator('#noise-forecast dd').count()==6
     assert f.locator('#noise-panel').evaluate('e=>e.scrollWidth<=e.clientWidth')
+    for method in ['plain','adapt']:
+        f.locator('#noise-predictor').select_option(method)
+        assert '361 test pixels' in f.locator('#noise-status').inner_text()
     f.locator('#noise-channel').select_option('g')
     assert f.locator('#mat-rows tr').count()==3
     f.locator('#noise-metric').select_option('materialSigma')

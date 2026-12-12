@@ -18,6 +18,12 @@ def assets():
     data['blueprint']='data:image/png;base64,'+base64.b64encode((workspace/'blueprint-chair.png').read_bytes()).decode()
     panorama = project / 'tools/viewer-vendor/studio_small_08_1k.hdr'
     data['probe'] = base64.b64encode(panorama.read_bytes()).decode('ascii')
+    model = project / 'tools/foreground'
+    data['foreground'] = {
+        'worker': (workspace/'foreground-worker.js').read_text(encoding='utf8'),
+        'files': {p.stem:base64.b64encode(p.read_bytes()).decode('ascii') for p in sorted(model.glob('*.gz'))},
+        'notices': '\n'.join(p.read_text(encoding='utf8') for p in sorted(model.glob('*.txt')))
+    }
     engine = project.parent / 'screen-array'
     for key, folder in [('clock','orange-clock'), ('table','pedestal-table')]:
         viewer = (engine / 'examples' / folder / (key+'.html')).read_text(encoding='utf8')
@@ -43,7 +49,7 @@ def assets():
         source = (engine / 'bezier' / name).read_text(encoding='utf8')
         return re.sub(r'^import .*?$|^export ', '', source, flags=re.M)
     data['solver'] = '\n'.join([(workspace / 'chair-model.js').read_text(encoding='utf8'),
-        shared('fit3d.mjs'), shared('match.mjs'), (workspace / 'curve-worker.js').read_text(encoding='utf8')])
+        shared('fit3d.mjs'), shared('consensus.mjs'), shared('match.mjs'), (workspace / 'curve-worker.js').read_text(encoding='utf8')])
     # User inputs are never added here. Only build-time, trusted local content is included.
     return ('window.FitLabAssets='+json.dumps(data, ensure_ascii=False, separators=(',',':')).replace('<','\\u003c')+';\n').encode()
 

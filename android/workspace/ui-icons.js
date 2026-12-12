@@ -1,6 +1,7 @@
 // Fixed line art. Only application-owned path data enters the SVG elements.
 (() => {
   const icons={
+    camera:'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
     cube:'M12 2 21 7v10l-9 5-9-5V7Z M3 7l9 5 9-5 M12 12v10',
     nodes:'M12 3 4 7.5v9L12 21l8-4.5v-9Z M4 7.5l8 4.5 8-4.5 M12 12v9',
     ai:'M10 5c.8 5 2.6 7 8 8-5.4.9-7.2 2.9-8 8-1-5.1-3-7-8-8 5-1 7-3 8-8Z M18 1v6m-3-3h6 M21 8v3m-1.5-1.5h3',

@@ -57,6 +57,10 @@ public final class FitLabActivity extends Activity {
     private volatile LocalExports activeExports;
     private volatile NativeFits activeNativeFits;
     private OpenAIConnection ai;
+    private FitVoice voice;
+    private DeviceChecks checks;
+    private static final int CAPTURE_PHOTO = 77;
+    private static final int URI_GRANTS = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
     private ChairLegStudyBridge legStudy;
     private PixelStudyBridge pixelStudy;
     private volatile PatchPhotos activePatchPhotos;
@@ -212,10 +216,12 @@ public final class FitLabActivity extends Activity {
         licenseUntil = licensedUntil(activation.current());
         if (licenseUntil >= 0) attachWorkspaceBridges();
         if (licenseUntil > 0) activationHandler.post(expiryCheck);
-        try (InputStream source = getAssets().open("workspace.html");
-             ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-            copy(source, bytes);
-            String page = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+        // AssetInputStream.available reports the remaining asset length.
+        // Allocate once to avoid two extra copies of the embedded offline model.
+        try (java.io.DataInputStream source = new java.io.DataInputStream(getAssets().open("workspace.html"))) {
+            byte[] bytes = new byte[source.available()];
+            source.readFully(bytes);
+            String page = new String(bytes, StandardCharsets.UTF_8);
             web.loadDataWithBaseURL(LOCAL_ORIGIN, page, "text/html", "UTF-8", null);
         } catch (IOException e) {
             Toast.makeText(this, "Could not open the bundled workspace.", Toast.LENGTH_LONG).show();
@@ -223,6 +229,10 @@ public final class FitLabActivity extends Activity {
     }
 
     private void attachWorkspaceBridges() {
+        voice = new FitVoice(web);
+        web.addJavascriptInterface(voice, "FitLabVoice");
+        checks = new DeviceChecks(this, voice);
+        web.addJavascriptInterface(checks, "FitLabDevice");
         ai = new OpenAIConnection(web);
         web.addJavascriptInterface(ai, "FitLabOpenAI");
         activeExports = new LocalExports();
@@ -252,6 +262,8 @@ public final class FitLabActivity extends Activity {
         licenseUntil = -1;
         WebView old = web;
         if (old == null) return;
+        if (voice != null) { voice.close(); voice = null; }
+        if (activePatchPhotos != null) activePatchPhotos.cleanupCapture();
         if (ai != null) { ai.close(); ai = null; }
         if (pixelStudy != null) {
             pixelStudy.close();
@@ -273,6 +285,44 @@ public final class FitLabActivity extends Activity {
     public final class PatchPhotos {
         private boolean picking;
         private boolean projectPhotos;
+        private Uri capture;
+        private final DeviceChecks monitor = checks;
+
+        @JavascriptInterface public synchronized boolean camera() {
+            if (picking || activePatchPhotos != this) return false;
+            picking = true;
+            projectPhotos = true;
+            runOnUiThread(() -> {
+                if (activePatchPhotos != this) return;
+                try {
+                    monitor.camera("opening");
+                    capture = CaptureProvider.prepare(FitLabActivity.this);
+                    Intent intent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+                            .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, capture)
+                            .addFlags(URI_GRANTS);
+                    intent.setClipData(ClipData.newRawUri("Fit Lab photo", capture));
+                    startActivityForResult(intent, CAPTURE_PHOTO);
+                } catch (IOException | RuntimeException e) {
+                    monitor.camera("unavailable");
+                    finishImport("Camera unavailable. Choose an existing photo.", 1);
+                }
+            });
+            return true;
+        }
+
+        void captured(int result) {
+            if (capture == null) return;
+            revokeUriPermission(capture, URI_GRANTS);
+            if (result != RESULT_OK) finishImport("Camera cancelled.", 0);
+            else picked(result, new Intent().setData(capture));
+        }
+
+        void cleanupCapture() {
+            if (capture == null) return;
+            revokeUriPermission(capture, URI_GRANTS);
+            CaptureProvider.file(FitLabActivity.this, capture).delete();
+            capture = null;
+        }
 
         @JavascriptInterface
         public synchronized boolean pick() {
@@ -338,6 +388,11 @@ public final class FitLabActivity extends Activity {
         }
 
         private synchronized void finishImport(String message, int failed) {
+            if (capture != null) {
+                if (message.isEmpty()) monitor.camera(failed > 0 ? "decode failed" : "decoded");
+                else if (failed == 0) monitor.camera("cancelled");
+            }
+            cleanupCapture();
             picking = false;
             sendPatchEvent(projectPhotos ? "FitLabProjectImportDone" : "FitLabPatchImportDone",
                     JSONObject.quote(message) + "," + failed);
@@ -493,6 +548,10 @@ public final class FitLabActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == CAPTURE_PHOTO && activePatchPhotos != null) {
+            activePatchPhotos.captured(result);
+            return;
+        }
         if (request == PICK_PATCH_PHOTOS && activePatchPhotos != null) {
             activePatchPhotos.picked(result, data);
             return;

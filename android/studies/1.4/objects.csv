@@ -1,0 +1,6 @@
+fixture,method,mask_iou_min,mean_fit_iou,novel_45_iou,width_mm,depth_mm,delta_width_mm,delta_depth_mm
+carton,box,1,1,1,216,128.0,0,0.0
+glossy-can,box,1,1,0.704918,172,172.0,0,0.0
+bottle,round,1,0.997327,0.997327,168,168.0,0,0.0
+thin-lamp,round,1,0.979545,0.979545,196,196,-4,-4
+timber-frame,hull,1,0.993543,0.998451,212,96.0,0,0.0

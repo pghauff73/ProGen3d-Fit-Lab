@@ -38,7 +38,7 @@ function readObservations(image,cx,cy,channel){
     for(let x=Math.max(1,cx-39);x<=Math.min(width-2,cx+39);x++){
       const i=y*width+x;
       if(at(i,3)!==255||offsets.some(o=>at(i+o,3)!==255||at(i-o,3)!==255))continue;
-      const rgb=[at(i,0),at(i,1),at(i,2)],estimate=[0,0,0],plain=[0,0,0];
+      const rgb=[at(i,0),at(i,1),at(i,2)],estimate=[0,0,0],plain=[0,0,0],cross=[0,0,0];
       let weight=0,energy=0;
       for(const o of offsets){
         let d2=0;
@@ -47,7 +47,7 @@ function readObservations(image,cx,cy,channel){
         weight+=w;energy+=d2;
         for(let k=0;k<3;k++){
           const m=(at(i+o,k)+at(i-o,k))/2;
-          estimate[k]+=w*m;plain[k]+=m/4;
+          estimate[k]+=w*m;plain[k]+=m/4;if(o===1||o===width)cross[k]+=m/2;
         }
       }
       const predicted=estimate.map(v=>v/weight),rx=x-cx,ry=y-cy;
@@ -55,13 +55,13 @@ function readObservations(image,cx,cy,channel){
       const role=Math.abs(rx)>=25?'train':Math.abs(rx)<=22&&Math.abs(ry)>=13?'calibrate':
         Math.abs(rx)<=9&&Math.abs(ry)<=9?'check':'gap';
       const value=scalar(rgb);
-      points.push({x:rx,y:ry,role,rgb,neighborRGB:predicted,value,prediction:scalar(predicted),estimate:scalar(predicted),plain:scalar(plain),
+      points.push({x:rx,y:ry,role,rgb,neighborRGB:predicted,value,prediction:scalar(predicted),estimate:scalar(predicted),plain:scalar(plain),cross:scalar(cross),
         activity:Math.sqrt(energy/4),error:value-scalar(predicted)});
     }
   }
   return points;
 }
-export function studyNoise(image,cx,cy,channel='luma',threshold=5,coverage=.9){
+export function studyNoise(image,cx,cy,channel='luma',threshold=5,coverage=.9,adaptive=false){
   if(!['luma','r','g','b'].includes(channel)||!Number.isFinite(threshold)||threshold<0||
     ![.8,.9,.95].includes(coverage))throw Error('Invalid noise settings');
   const points=readObservations(image,Math.round(cx),Math.round(cy),channel);
@@ -75,8 +75,23 @@ export function studyNoise(image,cx,cy,channel='luma',threshold=5,coverage=.9){
   const limits=[...new Set([.25,.5,.75].map(p=>quantile(activity,p)))];
   const bin=p=>limits.filter(v=>p.activity>v).length;
   const model=(fit,cal)=>{
-    const bias=median(fit.map(p=>p.error))??0;
-    const predict=p=>Math.min(255,Math.max(0,p.estimate+bias));
+    // Constrained regression on only the outer strips. The two zero-sum
+    // stencils preserve constant and linear signals even with limited data.
+    let a=1,b=0;
+    if(adaptive&&fit.length>=80){
+      let xx=fit.length*2,yy=xx,xy=0,xr=0,yr=0;
+      for(const p of fit){
+        const x=p.estimate-p.plain,y=p.cross-p.plain;
+        const r=Math.max(-16,Math.min(16,p.error));
+        xx+=x*x;yy+=y*y;xy+=x*y;xr+=x*r;yr+=y*r;
+      }
+      const det=xx*yy-xy*xy;
+      a+=Math.max(-1,Math.min(.5,(yy*xr-xy*yr)/det));
+      b=Math.max(-.25,Math.min(1.5,(xx*yr-xy*xr)/det));
+    }
+    const estimate=p=>adaptive?p.plain+a*(p.estimate-p.plain)+b*(p.cross-p.plain):p.estimate;
+    const bias=median(fit.map(p=>adaptive?p.value-estimate(p):p.error))??0;
+    const predict=p=>Math.min(255,Math.max(0,estimate(p)+bias));
     const abs=sorted(cal.map(p=>Math.abs(residual(p.value,predict(p)))));
     const k=Math.ceil((abs.length+1)*coverage);
     return {bias,fit:fit.length,count:cal.length,predict,abs,bound:abs[k-1]??null,

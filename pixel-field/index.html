@@ -221,6 +221,7 @@
       </div>
     </div>
     <div class="noise-options">
+      <label>Predictor <select id="noise-predictor"><option value="adapt">Adaptive stencil</option><option value="plain">Directional · 1.4</option></select></label>
       <label>Source signal <select id="noise-channel"><option value="luma">Luma</option><option value="r">Red</option><option value="g">Green</option><option value="b">Blue</option></select></label>
       <label>Absolute error threshold <input id="noise-threshold" type="number" required value="5" min="0" max="255" step="any"></label>
       <label>Nominal interval <select id="noise-coverage"><option value=".8">80%</option><option value=".9" selected>90%</option><option value=".95">95%</option></select></label>
@@ -269,6 +270,7 @@
         <button type="button" class="outline-button" id="mat-export">Model CSV ↓</button>
       </div>
       <div id="mat-editing" hidden>
+        <label><input type="checkbox" id="mat-robust"> Test one outlying patch per channel with at least six samples</label>
         <p>Choose a 19 × 19 region of one material. Add several patches across different brightness levels. Profiles are shared on this device.</p>
         <div class="button-group">
           <button type="button" class="outline-button" id="mat-capture">Remember A</button>

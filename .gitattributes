@@ -3,3 +3,5 @@ screen-array/examples/*/*.html -diff -text
 screen-array/examples/chair-contours/third_party/*.h -diff -text
 android/workspace/lab-assets.js -diff
 android/app/src/main/assets/workspace.html -diff
+android/tools/foreground/*LICENSE.txt -diff -text
+android/tools/foreground/ORT-NOTICES.txt -diff -text

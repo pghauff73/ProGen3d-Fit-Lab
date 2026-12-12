@@ -1,5 +1,13 @@
 # ProGen3D Fit Lab
 
+Fit Lab 1.5 refines visible chair edges, retries uncertain cameras, preserves thin sections and adds adaptive noise forecasts. Read the [accuracy report and replay instructions](android/ACCURACY-1.5.md) for component scores, validation and rollback.
+
+Fit Lab 1.4 adds offline foreground selection for cluttered scenes, physical dimension checks, camera cross-checks for Bézier handles and Android device diagnostics. See [the measurements and limitations](android/FIELD-TESTS.md).
+
+Fit Lab 1.3 adds subject correction, separate check photos, reference-square calibration and safer chair exports. Read the [capture guide](android/OBJECTS.md), [implementation plan](android/ACCURACY-PLAN.md) and [test results](android/ACCURACY.md).
+
+Fit Lab 1.2 adds automatic object fitting, camera capture and a floating fit coach with voice, notes and production history. See the [object guide](android/OBJECTS.md) for the categories, capture angles, score and limits.
+
 Fit Lab 1.1 adds a blue and white photo workspace, optional OpenAI project tools and prompt-to-PNG generation. Read the [connection guide and design prompts](docs/design/README.md) before sharing project data. Local fitting still works offline.
 
 Fit Lab 1.0 adds a guided Android photo workflow, five fitting strategies, per-view diagnostics, an editable P3D chair grammar and keyframed Studio playback. Follow the [photo-to-motion guide](android/PHOTO-TO-GRAMMAR.md) for controls, results, export formats and limits. The existing offline activation key still works.

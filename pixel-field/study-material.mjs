@@ -15,7 +15,7 @@ const im={width:988,height:1133,data,id:'Winthrop chair'};
 const profiles={},rows=['material,split,x,y,channel,signal,variance,observed_sigma,expected_sigma,outside_range,a,b'];
 for(const [kind,points] of Object.entries(sites)){
   const all=points.map(([x,y])=>observeMaterial(materialPatch(studyNoise(im,x,y),im,{x,y})));
-  const training=all.slice(0,-2),model=fitMaterial(training);
+  const training=all.slice(0,-2),model=fitMaterial(training,process.argv.includes("--robust"));
   profiles[kind]=model;
   for(const r of all)r.stats.forEach((p,i)=>{
     const {a,b,min,max}=model.channels[i],s=p.signal;

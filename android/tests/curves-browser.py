@@ -34,6 +34,11 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         page.click('#curveDownload')
     expected=asset.parents[5]/'screen-array/examples/automatic-chair/grammar-auto.p3d'
     assert event.value.path().read_text()==expected.read_text()
+    page.check('#curveConsensus')
+    page.click('#curveRun')
+    ready()
+    assert 'proposed curves' in page.inner_text('#curveEvidence')
+    page.uncheck('#curveConsensus')
     page.click('#curveDialog summary')
     page.locator('#curveLocks input').first.check()
     page.click('#curveRun')
@@ -49,6 +54,12 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
     ready()
     with page.expect_download() as event:
         page.click('#curveDownload')
+    if 'SweepDisk(curve(bezier' not in event.value.path().read_text():
+        assert 'Original retained' in page.inner_text('#curveEvidence')
+        page.uncheck('#curveConsensus')
+        page.click('#curveRun')
+        ready()
+        with page.expect_download() as event:page.click('#curveDownload')
     assert 'SweepDisk(curve(bezier' in event.value.path().read_text()
     assert '(bezier) ->' in event.value.path().read_text()
     assert page.evaluate('text => Object.keys(FitLabGrammar.parse(text).paths).length',event.value.path().read_text())>0

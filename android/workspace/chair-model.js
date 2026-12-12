@@ -85,8 +85,10 @@
   }
   const format=value=>Number(value.toFixed(7)).toString();
   function grammar(input,scale=1,light='Light(FitKey type(Directional) direction(.4 -.7 -1) lux(800) shadow(off))'){
+    const owners=['SeatSupport','Backrest','LegFL','LegFR','LegRL','LegRR'];
     const v=volumes(input),lines=['# Fit Lab 0.4 · Y up, front +Z','Start -> Chair','Chair ->', '  '+light,
-      '  '+v.map(part=>'[ '+part.name+' ]').join(' ')];
+      '  [ Object(id(Chair) name(Chair) class(ChairAssembly) taxonomy(Furniture Chair)) [ '+
+      owners.map(id=>'[ '+id+' ]').join(' ')+' ] ]'];
     for(const part of v){
       lines.push(part.name+' -> [ T('+part.centre.map(x=>format(x*scale)).join(' ')+') A('+format(part.angle)+' 0) !I(Loft(');
       for(const section of part.sections){
@@ -94,6 +96,7 @@
       }
       lines.push('    cap(all)) material(brownwalnutwood) 1 1) ]');
     }
+    owners.forEach((id,i)=>lines.push(id+' -> [ Object(id('+id+') name('+id+') class(ChairPart) taxonomy(Furniture Chair)) [ [ '+v[i].name+' ] ] ]'));
     return lines.join('\n')+'\n';
   }
   function auditLight(result){
@@ -114,8 +117,10 @@
   }
   function cameraFromOrbit(orbit,scale=1){
     const yaw=radians(orbit.yaw),pitch=radians(orbit.pitch),d=orbit.distance*scale;
-    const lookat=[0,orbit.target*scale,0];
-    const eye=[Math.sin(yaw)*Math.cos(pitch)*d,lookat[1]+Math.sin(pitch)*d,Math.cos(yaw)*Math.cos(pitch)*d];
+    // Translate the optical axis along camera right when the subject is off-centre.
+    const shift=(orbit.shift||0)*scale;
+    const lookat=[Math.cos(yaw)*shift,orbit.target*scale,-Math.sin(yaw)*shift];
+    const eye=[lookat[0]+Math.sin(yaw)*Math.cos(pitch)*d,lookat[1]+Math.sin(pitch)*d,lookat[2]+Math.cos(yaw)*Math.cos(pitch)*d];
     return {eye,lookat};
   }
   function makeProjector(camera,fov,width,height){
@@ -127,8 +132,8 @@
       return {x:width/2+focal*dot(relative,right)/depth,y:height/2-focal*dot(relative,up)/depth,depth};
     };
   }
-  function raster(mesh,camera,fov,width,height,detail=false){
-    const project=makeProjector(camera,fov,width,height), projected=mesh.vertices.map(project);
+  function raster(mesh,camera,fov,width,height,detail=false,customProject){
+    const project=customProject||makeProjector(camera,fov,width,height), projected=mesh.vertices.map(project);
     const ids=new Uint8Array(width*height),depth=detail?new Float32Array(width*height).fill(Infinity):null;
     const normals=detail?new Float32Array(width*height*3):null;
     for(const {v,part} of mesh.triangles){
@@ -185,7 +190,10 @@
     if(used.length<2)throw new Error('Trace the chair in at least two Fit photos.');
     if(used.some(v=>!v.target.some((value,i)=>value&&!v.excluded?.[i])))throw new Error('A Fit photo has no usable outline.');
     const steps=[1,.5,.25], iterations=Object.keys(ranges).length*2*steps.length+1;
-    const count=iterations+(data.refine?used.length*12+4:0);
+    const moves=[['yaw',6,-180,180],['pitch',4,-15,80],['distance',.12,.65,6]];
+    if(data.reframe)moves.push(['shift',.04,-.6,.6],['target',.05,-.2,1.6]);
+    const stepsCamera=data.reframe?[1,.5,.25]:[1,.5];
+    const count=iterations+(data.refine?used.length*moves.length*stepsCamera.length*2+4:0);
     let completed=0;
     const examined=()=>progress?.(++completed,count);
     const viewLoss=(mesh,view,angle,pose=view.camera)=>{
@@ -207,10 +215,8 @@
     if(data.refine){
       for(const view of used){
         let bestOrbit={...view.orbit},bestLoss=viewLoss(seed,view,fov);
-        for(const multiplier of [1,.5])for(const [key,step,low,high] of [
-          ['yaw',6,-180,180],['pitch',4,-15,80],['distance',.12,.65,6]
-        ]){
-          const start=bestOrbit[key];
+        for(const multiplier of stepsCamera)for(const [key,step,low,high] of moves){
+          const start=bestOrbit[key]??0;
           for(const sign of [-1,1]){
             const candidate={...bestOrbit,[key]:limit(start+sign*step*multiplier,low,high)};
             const loss=viewLoss(seed,view,fov,cameraFromOrbit(candidate,scale));
@@ -273,7 +279,7 @@
     });
   }
   function search(data,progress){
-    const strategies=['Fixed cameras','Refine cameras and FOV','Wide orbit search','Tall back and wider lens','Polish best fit'];
+    const strategies=['Fixed cameras','Refine cameras and FOV','Wide orbit search','Tall back and lens search','Polish best fit'];
     const attempts=[];
     let best=null,completed=0,bestIndex=-1;
     for(const [i,label] of strategies.entries()){
@@ -285,10 +291,31 @@
         const parameters=polish?best.params:i===3?parametersForTall(data.parameters):data.parameters;
         const fov=polish?best.fov:i===3?limit(data.fov+11,20,75):data.fov;
         const views=sweep?align(data,parameters,fov,step):polish?data.views.map(v=>({...v,orbit:best.orbits[v.id],camera:best.poses[v.id]})):data.views;
-        const result=fit({...data,views,parameters,fov,refine:i!==0},(n,total)=>{
+        let result=fit({...data,views,parameters,fov,refine:i!==0},(n,total)=>{
           tested++;
           if(n===1||n%6===0||n===total)report((sweep?.35:0)+(sweep?.65:1)*n/total);
         });
+        // Keep the five user-facing stages. Re-estimate pose on training views only.
+        // A narrow initial lens neighborhood can lock dimensions to the wrong depth.
+        if(i===3 && best?.loss>.08){
+          for(const lens of [30,58,71]){
+            const aligned=align(data,parameters,lens,()=>tested++);
+            const trial=fit({...data,views:aligned,parameters,fov:lens,refine:true,reframe:true},()=>tested++);
+            if(trial.loss<result.loss)result=trial;
+          }
+        }
+        if(polish){
+          if(best.loss<result.loss)result=best;
+          for(let pass=0;pass<4;pass++){
+            const current=result;
+            const next=data.views.map(v=>({...v,camera:current.poses[v.id],orbit:current.orbits[v.id]}));
+            for(const refine of [false,true]){
+              const trial=fit({...data,views:next,parameters:current.params,fov:current.fov,refine,reframe:true},()=>tested++);
+              if(trial.loss<result.loss-1e-7)result=trial;
+            }
+            if(result===current)break;
+          }
+        }
         if(!Number.isFinite(result.loss))throw Error('No finite objective');
         attempts.push({label,tested,loss:result.loss,fov:result.fov});
         if(!best||result.loss<best.loss){best=result;bestIndex=i}

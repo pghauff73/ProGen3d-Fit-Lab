@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><meta name="color-scheme" content="dark"><title>ProGen3D Fit Lab · Live workspace</title>
-<style>/* @include studio.css */</style><style>/* @include field.css */</style><style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style><style>/* @include flow.css */</style><style>/* @include production.css */</style><style>/* @include blueprint.css */</style></head><body>
+<style>/* @include studio.css */</style><style>/* @include field.css */</style><style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style><style>/* @include flow.css */</style><style>/* @include production.css */</style><style>/* @include blueprint.css */</style><style>/* @include object.css */</style></head><body>
 <noscript>Enable JavaScript to activate ProGen3D Fit Lab.</noscript>
 <template id="licensedContent" data-product="Fit Lab">
 <header class="brandbar"><div class="brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="m16 2 12 7v14l-12 7-12-7V9zM4 9l12 7 12-7M16 16v14M10 5.5l12 7"/></svg></div><h1>ProGen3D <strong>Fit Lab</strong></h1><span class="headerfile">Chair.p3d</span><span class="status" id="status"><i></i><span>Ready</span></span></header>
@@ -77,11 +77,15 @@
  <main id="projectContent" class="project-content">
   <section id="projectListScreen" class="project-page">
    <div id="startPane">
+
     <section class="production-hero">
      <h1>Photos<br>to 3D</h1>
-     <p>Start with 2–8 views</p>
+     <p id="photoHint">1–8 views · Auto fit</p>
      <button id="quickPhotos" class="project-primary"><i data-icon="plus"></i>Add photos</button>
+     <button id="quickCamera"><i data-icon="camera"></i>Camera</button>
     </section>
+    <label class="object-type"><span>Fit method</span><select id="startType"></select></label>
+    <label class="coach-switch"><input id="startAuto"  type="checkbox" checked> Fit automatically after capture or import</label>
     <button id="askHome" data-ask><i data-icon="ai"></i>Ask Fit Lab AI<i data-icon="arrow"></i></button>
    </div>
    <section id="homeLibrary">
@@ -111,6 +115,33 @@
    </section>
   </section>
   <section id="projectEditorScreen" class="project-editor" hidden>
+   <section id="objectFlow" class="project-page" hidden>
+    <div class="object-title"><label>Fit method<select id="objectType"></select></label><label>Depth / height<input type="number" id="objectDepth" placeholder="Auto" min="0.01" max="5" step=".01"></label></div>
+    <details id="referenceOptions" class="fit-fold"><summary>Scale and camera reference</summary>
+     <label>Object height in mm (optional)<input id="sizeMM" type="number" placeholder="Relative units" min="1" max="100000" step="any"></label>
+     <label class="coach-switch"><input id="useSquare" type="checkbox"> Fit using a ground square</label>
+     <div id="squareControls" hidden>
+      <p>Centre the object on a level square. Keep the same lens, zoom and image orientation. Mark the same four corners on every photo. This method fits a convex envelope for each height.</p>
+      <label>Square side / object height<input id="sideRatio" type="number" min=".05" max="8" step="any" value="1"></label>
+      <label>Vertical FOV in degrees<input id="manualLens" type="number" min="12" max="125" step="any" placeholder="Estimate from photos"></label>
+     </div>
+    </details>
+    <nav id="objectSteps"  aria-label="Automatic fitting progress"><i aria-hidden="true">▼</i><span>Photos</span><span>Outlines</span><span>Fit</span><span>Check</span><span>Grammar</span></nav>
+    <div class="run-state" id="objectState" role="status"></div>
+    <div id="fixActions" class="object-row" hidden></div>
+    <div id="objectActions"><button id="objectRun" class="project-primary">Run auto fit</button><button id="objectStop" hidden>Stop</button><button id="objectCapture"><i data-icon="camera"></i> Camera</button><button id="objectAdd">+ Photos</button></div>
+    <div id="objectLive" hidden><canvas id="objectScan" aria-label="Current object outline"></canvas><ol id="objectLog"></ol></div>
+    <div id="objectResult" hidden>
+     <section id="evidenceCard" aria-live="polite"></section>
+     <details id="solidMeasures"></details>
+     <div class="result-head"><h2 id="objectTitle">Fit result</h2><b id="objectScore"></b></div>
+     <div class="solid-view"><canvas id="solidCanvas" aria-label="Fitted solid. Drag to orbit and pinch to zoom"></canvas><button id="solidReset" aria-label="Recenter 3D view">↺</button></div>
+     <div class="object-row"><button id="solidStudio" class="project-primary">3D Studio</button><button id="solidMotion">Motion</button><button id="solidEdit">Grammar</button></div>
+     <div id="objectWarnings"></div><div id="projectionStrip"></div>
+     <details id="objectDetails"><summary>Methods and evidence</summary><div id="objectMethods"></div></details>
+     <div class="object-row"><button id="objectP3D">Save P3D</button><button id="objectOBJ">Save OBJ</button><button id="objectReport">Report</button></div>
+    </div>
+   </section>
    <div class="production-path">
     <nav id="productionTrack" aria-label="Project workflow">
      <button data-page="photos">Photos</button><button data-page="review">Fit</button>
@@ -125,12 +156,25 @@
     <aside id="projectJob" class="project-panel project-job" role="status" hidden>
       <strong id="projectJobText">Fitting chair</strong><progress id="projectProgress"></progress><button id="projectCancel">Cancel</button>
     </aside>
+   <div id="chairRecovery" class="object-row"></div>
    <div id="projectPhotos" class="project-page">
     <div class="project-section-head">
-     <div><h2>Project photos</h2><p>Include front, side and rear angles. Keep the seat, back and feet visible.</p></div>
+     <div><h2>Project photos</h2><p><span id="viewsHint">Include front, side and rear angles. Keep the seat, back and feet visible.</span></p></div>
+     <button id="projectCamera"><i data-icon="camera"></i> Camera</button>
      <button id="projectAdd" class="project-primary">Add photos</button>
      <input type="file" id="projectFiles" accept="image/*" multiple hidden>
     </div>
+    <div class="object-row" id="routeActions"><button id="changeRoute">Switch fitting method</button><button id="addCheck">Add check view</button></div>
+    <label class="coach-switch"><input id="projectAuto"  type="checkbox"> Fit automatically after adding views</label>
+    <label id="precisionRow" class="coach-switch"><input type="checkbox" id="usePrecision"> Refine visible chair edges and cameras</label>
+    <label class="project-field">Subject selection
+      <select id="selectionMethod">
+        <option value="auto">Automatic · offline</option>
+        <option value="neural">Cluttered scene · local model</option>
+        <option value="classic">Automatic · 1.4 masks</option>
+        <option value="contrast">Plain background · fast</option>
+      </select>
+    </label>
     <label class="project-field">Project name <input id="projectName" type="text" maxlength="70"></label>
     <div class="project-actions"><button id="produceChair" class="project-primary">Generate grammar →</button><span id="productionCount" class="project-micro"></span></div>
     <div id="projectGallery" class="project-gallery"></div>
@@ -198,6 +242,7 @@
       <div><h2 id="projectResultTitle">Accepted result</h2><p id="projectResultText"></p></div>
       <div class="project-actions"><button id="curveResult">Auto fit curves</button></div>
      </div>
+     <details id="chairMeasures"></details>
      <div class="project-actions"><button id="editGrammar" class="project-primary">Edit grammar</button><button id="editMotion">Motion preview</button><button id="fieldResult">Pixel Field</button></div>
      <label class="project-check" id="followCurveLabel" hidden><input type="checkbox" id="followCurves"> Fit Bézier edges after acceptance</label>
      <div class="project-actions" id="projectOverlayControls" hidden>
@@ -257,6 +302,40 @@
   <button id="projectExportOpen" class="project-primary">Export</button>
   <button data-ask><i data-icon="ai"></i>Ask AI</button>
  </div>
+ <button id="fitAvatar" aria-label="Open AI fit coach" title="Fit coach"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v7" stroke="white" stroke-width="3"/><circle cx="24" cy="6" r="3.3" fill="#9feaff"/><rect x="5" y="11" width="38" height="30" rx="14" fill="white"/><rect x="10" y="16" width="28" height="19" rx="8" fill="#0d286b"/><g fill="#92f3ff"><rect x="15" y="21" width="4" height="7" rx="2"/><rect x="29" y="21" width="4" height="7" rx="2"/></g><path d="M21 29q3 3 6 0" fill="none" stroke="white" stroke-linecap="round" stroke-width="1.6"/></svg></button>
+ <dialog id="coachSheet" class="ai-layer">
+   <div class="ai-layout">
+    <header><button id="coachClose" aria-label="Close coach"><i data-icon="close"></i></button><i data-icon="ai"></i><h2>Fit coach</h2></header>
+    <div id="coachScore"></div><section id="coachAdvice"></section>
+    <div class="object-row"><button id="coachAsk" class="project-primary">Ask AI</button><button id="coachListen">Read advice</button></div>
+    <label class="coach-switch"><input id="coachVoice" type="checkbox"> Speak steps and AI replies</label>
+    <label class="coach-switch"><input id="coachShare" type="checkbox"> Include my notes and history with AI chat</label>
+    <p id="coachStatus" role="status">Notes and scores stay on this device by default.</p>
+    <form id="noteForm"><label for="noteText">Notes and ideas</label><textarea id="noteText" rows="3" maxlength="600" placeholder="Remember to try a side view…"></textarea><div class="object-row"><select id="noteKind" aria-label="Entry type"><option>Note</option><option>Idea</option></select><button class="project-primary">Save entry</button></div></form>
+    <section id="coachNotes"></section><details><summary>Grammar history and rating</summary><p>Recent comparable productions, grouped by method and view count. Input and check scores are separate. It cannot verify physical accuracy or personal skill. Samples are excluded.</p><div id="coachHistory"></div><button id="resetHistory">Clear rating history</button></details>
+   </div>
+ </dialog>
+ <dialog id="liveCapture" class="ai-layer">
+  <div class="ai-layout"><header><button id="liveClose" aria-label="Close camera"><i data-icon="close"></i></button><h2>Camera</h2></header>
+  <video id="liveFeed" muted playsinline></video>
+  <p id="liveInfo" role="status"></p><button id="liveSnap" class="project-primary">Take photo</button></div>
+ </dialog>
+ <dialog id="outlineDialog" class="ai-layer">
+  <div class="ai-layout">
+   <header><button id="outlineClose" aria-label="Close outline"><i data-icon="close"></i></button><h2 id="outlineTitle">Check subject</h2></header>
+   <div id="selectionModes" class="object-row"><button data-mode="subject">Subject +</button><button data-mode="background">Background −</button><button data-mode="trace">Trace</button></div>
+   <p id="outlineGuide"></p>
+   <canvas id="outlineCanvas" aria-label="Tap to add outline points"></canvas>
+   <div class="object-row"><button id="outlineUndo">Undo</button><button id="outlineClear">Clear</button><button id="outlineAuto">Use automatic</button><button class="project-primary" id="outlineUse">Apply outline</button></div>
+  </div>
+ </dialog>
+ <dialog id="objectEditor" class="ai-layer"><div class="ai-layout">
+   <header><button id="solidClose" aria-label="Close grammar"><i data-icon="close"></i></button><h2>Object grammar</h2></header>
+   <p>Adjust dimensions in the generated slice lofts. Keep the paired profiles identical. Drafts are scored separately from the original.</p>
+   <textarea id="solidText" rows="18" wrap="off" spellcheck="false" aria-label="Object P3D"></textarea>
+   <p id="draftScore" aria-live="polite"></p><div id="solidError" role="status"></div>
+   <div class="object-row"><button id="solidSave" class="project-primary">Save draft</button><button id="solidShow">View 3D</button><button id="solidRestore">Original</button><button id="solidExport">Export</button></div>
+ </div></dialog>
  <dialog id="aiDialog" aria-labelledby="aiTitle" class="ai-layer">
   <div class="ai-layout">
    <header><button id="aiClose" aria-label="Close AI"><i data-icon="close"></i></button><i data-icon="ai"></i><h2 id="aiTitle">Fit Lab AI</h2><button data-settings aria-label="AI settings"><i data-icon="gear"></i></button></header>
@@ -265,16 +344,16 @@
    <div id="aiScroll">
     <section id="aiWelcome">
      <i data-icon="ai"></i><h3>What would you like to do?</h3>
-     <button data-general data-prompt="What photos should I take to fit a chair accurately?"><i data-icon="image"></i>Plan the photos<i data-icon="arrow"></i></button>
+     <button data-general data-prompt="What photos should I take to fit an object accurately?"><i data-icon="image"></i>Plan the photos<i data-icon="arrow"></i></button>
      <button data-general data-prompt="Explain how to make a P3D grammar from my photos in Fit Lab."><i data-icon="cube"></i>Explain the workflow<i data-icon="arrow"></i></button>
      <button data-general data-prompt="Help me write an image prompt for a new dining chair."><i data-icon="ai"></i>Draft an image prompt<i data-icon="arrow"></i></button>
      <button data-prompt="Explain this fit. Compare fit views and holdouts and tell me what to check."><i data-icon="info"></i>Explain this fit<i data-icon="arrow"></i></button>
      <button data-prompt="Improve the geometry by running the automatic fit and comparing the five searches."><i data-icon="cube"></i>Improve the geometry<i data-icon="arrow"></i></button>
-     <button data-prompt="Set up a six-second turntable animation of the current chair."><i data-icon="turn"></i>Set up a turntable<i data-icon="arrow"></i></button>
+     <button data-prompt="Set up a six-second turntable animation of the current object."><i data-icon="turn"></i>Set up a turntable<i data-icon="arrow"></i></button>
     </section>
     <div id="aiMessages" aria-live="polite"></div>
     <section id="aiArt" hidden>
-     <div id="aiEmpty"><i data-icon="image"></i><h3>Describe your design</h3><p>Generate a square reference image from a text prompt.</p><button id="aiExample">Try a chair prompt</button></div>
+     <div id="aiEmpty"><i data-icon="image"></i><h3>Describe your design</h3><p>Generate a square reference image from a text prompt.</p><button id="aiExample">Try an example prompt</button></div>
      <img id="aiPicture" hidden alt="AI-generated reference">
      <div id="aiActions" hidden><button id="aiDownload"><i data-icon="save"></i>Save PNG</button><button id="aiAdd" class="project-primary"><i data-icon="plus"></i>Add to project</button></div>
     </section>
@@ -303,6 +382,17 @@
     <label>Image model<input id="imageModel" value="gpt-image-1.5" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="90"></label>
     <div id="keyStatus" role="status"></div>
     <div class="project-actions"><button class="project-primary" id="keySave">Use for session</button><button id="keyForget">Clear key</button></div>
+    <button id="voiceSettings">Fit coach, voice and notes</button>
+    <details id="deviceCheck"><summary>Device checks</summary>
+     <p>Use Camera on the home screen, then return here to check decoding. Try an offline voice and a repeatable projection load. Java heap excludes renderer and GPU memory.</p>
+     <p id="checkStats"></p>
+     <button id="checkVoice" disabled>Test Android voice</button>
+     <label class="project-check"><input type="checkbox" id="heardVoice"> I heard the test sentence</label>
+     <label>Load duration<select id="checkSeconds"><option value="30">30 seconds</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></label>
+     <p id="checkState"></p>
+     <div class="project-actions"><button id="runCheck">Start load test</button><button id="saveCheck">Export readings</button></div>
+    </details>
+    <button id="modelNotices">Offline model and licences</button>
     <button id="aiLicence">Manage activation</button>
    </section>
   </div>
@@ -313,7 +403,7 @@
     <p id="grammarSource"></p>
     <details id="grammarDimensions"><summary>Chair dimensions</summary><div class="project-fields" id="grammarFields"></div><button id="grammarBuild">Generate from dimensions</button></details>
     <textarea id="grammarText" aria-label="P3D chair source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" maxlength="120000"></textarea>
-    <div role="status" id="grammarStatus"></div>
+    <p id="grammarProjection"></p><div role="status" id="grammarStatus"></div>
     <div class="project-actions"><button class="project-primary" id="grammarRender">View in 3D</button><button id="grammarAnimate">Animate →</button><button id="grammarSave">Save draft</button><button id="grammarDownload">P3D</button><button id="grammarOBJ">OBJ</button><button id="grammarReset">Reset</button></div>
    </div>
  </dialog>
@@ -425,6 +515,8 @@
     </section>
     <section class="curve-panel">
       <div id="curveMessage" role="status"></div><h3 id="curveSummary"></h3>
+      <label class="coach-switch"><input id="curveConsensus" type="checkbox"> Cross-check curves across fit cameras</label>
+      <p id="curveEvidence"></p>
       <div class="lab-line"><button class="lab-primary" id="curveRun">Auto fit</button><button id="curveStop">Stop</button><button id="curveCompare">Show original</button></div>
       <table><thead><tr><th>Current view</th><th>Original</th><th>Fitted</th></tr></thead><tbody id="curveScores"></tbody></table>
       <p id="curveInfo"></p>
@@ -448,9 +540,15 @@
 </dialog>
 <script>/* @include lab-assets.js */</script>
 <script id="projectWorkerSource" type="text/plain">/* @include chair-model.js */
+/* @include polish.js */
 self.onmessage = ({data}) => {
   try {
     const result = self.FitLabChair[data.automatic?'search':'fit'](data, (done,total,label,viewId,best) => postMessage({done,total,label,viewId,best}));
+    if(data.automatic&&data.views.some(v=>v.detail)){
+      postMessage({total:6,done:5,label:'Checking visible edges and camera alignment'});
+      try{postMessage({result:FitPolishCandidate(result,data.views)});return}
+      catch{result.edgeWarning='Edge pass unavailable. Kept the first fit.'}
+    }
     postMessage({result});
   } catch (error) {
     postMessage({error:error.message});
@@ -467,14 +565,27 @@ self.onmessage = ({data}) => {
 <script>/* @include grammar-editor.js */</script>
 <script>/* @include motion.js */</script>
 <script>/* @include ui-icons.js */</script>
+<script>/* @include object-fit.js */</script>
+<script>/* @include evidence.js */</script>
+<script>/* @include reference-camera.js */</script>
+<script>/* @include selection.js */</script>
+<script>/* @include supports.js */</script>
+<script>/* @include foreground.js */</script>
+<script>/* @include inspect.js */</script>
+<script>/* @include dimensions.js */</script>
 <script>/* @include project-ui.js */</script>
+<script>/* @include device-checks.js */</script>
 <script>/* @include leg-study.js */</script>
 <script>/* @include flow-ui.js */</script>
 <script>/* @include field-ui.js */</script>
 <script>/* @include curve-ui.js */</script>
 <script>/* @include examples.js */</script>
 <script id="referenceWorker" type="text/plain">/* @include reference-worker.js */</script>
+<script>/* @include card.js */</script>
 <script>/* @include studio-ui.js */</script>
+<script>/* @include browser-camera.js */</script>
+<script>/* @include object-ui.js */</script>
+<script>/* @include fit-coach.js */</script>
 <script>/* @include assistant-tools.js */</script>
 <script>/* @include assistant.js */</script>
 </template>
