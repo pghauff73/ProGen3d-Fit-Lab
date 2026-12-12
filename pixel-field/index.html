@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Pixel Field · RGB Distance Explorer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="./" aria-label="Pixel Field home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Pixel Field</a>
+    <div class="image-actions">
+      <button id="chair-example" class="outline-button" type="button">Chair seam</button>
+      <label class="upload-button"><span aria-hidden="true">↑</span> Load image<input id="file-input" type="file" accept="image/*"></label>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="page-heading">
+    <div><h1>Pixel distance explorer</h1><p>Pick a pixel to map adjacent RGB changes as a 3D surface.</p></div>
+    <div class="size-control"><span id="neighborhood-label">Neighborhood</span><div class="segmented" role="group" aria-labelledby="neighborhood-label">
+      <button type="button" data-size="3" aria-pressed="false">3×3</button>
+      <button type="button" data-size="5" aria-pressed="false">5×5</button>
+      <button type="button" data-size="7" aria-pressed="true">7×7</button>
+      <button type="button" data-size="9" aria-pressed="false">9×9</button>
+      <button type="button" data-size="13" aria-pressed="false">13×13</button>
+      <button type="button" data-size="17" aria-pressed="false">17×17</button>
+    </div><label class="rotation-control" title="Horizontal image coordinate in pixels. Whole numbers are pixel centers."><span>Cx</span>
+      <input type="number" id="center-x" step="any" inputmode="decimal" aria-label="Center X in image pixels" disabled>
+    </label><label class="rotation-control" title="Vertical image coordinate increases downward. Whole numbers are pixel centers."><span>Cy</span>
+      <input type="number" id="center-y" step="any" inputmode="decimal" aria-label="Center Y in image pixels" disabled>
+    </label><label class="rotation-control" title="Positive angles rotate clockwise"><span>Rotation</span>
+      <input type="number" id="rotation" value="0" step="any" inputmode="decimal" aria-label="Grid rotation in degrees"><span>°</span>
+    </label><label class="angle-correction-control" title="Weight each source pixel by the area it covers in the rotated sample">
+      <input type="checkbox" id="angle-correction" checked> Pixel angle correction
+    </label><label class="angle-correction-control" title="Use a pixel centre or average two neighbours at a half-pixel position">
+      <input type="checkbox" id="half-pixel-averaging"> Angled pixel averaging
+    </label><label class="angle-correction-control" title="Bend the grid around a manually positioned circle centre on local Y">
+      <input type="checkbox" id="curvature-adjustment"> Curvature adjustment
+    </label><label class="angle-correction-control" title="Join circular arcs along local X with a shared tangent">
+      <input type="checkbox" id="two-radii" disabled> Multiple radii
+    </label><div id="single-radius-control" class="rotation-control" title="Manual radius along local Y. Positive bends toward the bottom of the unrotated grid.">
+      <label for="curvature-radius">Radius (px)</label>
+      <div class="radius-stepper">
+        <input type="number" id="curvature-radius" placeholder="∞" step="any" inputmode="decimal" value="14" disabled>
+        <div class="radius-arrows">
+          <button type="button" id="radius-increase" aria-label="Increase radius by 1 pixel" disabled>▴</button>
+          <button type="button" id="radius-decrease" aria-label="Decrease radius by 1 pixel" disabled>▾</button>
+        </div>
+      </div>
+    </div><label id="arc-count-control" class="rotation-control" hidden>Arcs
+      <select id="arc-count"><option value="2">2 halves</option><option value="3">3 thirds</option></select>
+    </label><span id="left-radius-control" class="rotation-control" hidden><label for="left-radius">R1 (px)</label>
+      <select id="arc-sign-1" aria-label="Sign of R1"><option value="-1" selected>−</option><option value="1">+</option></select>
+      <input type="number" id="left-radius" min="0" step="0.1" inputmode="decimal" value="8.7">
+    </span><span id="right-radius-control" class="rotation-control" hidden><label for="right-radius">R2 (px)</label>
+      <select id="arc-sign-2" aria-label="Sign of R2"><option value="-1">−</option><option value="1" selected>+</option></select>
+      <input type="number" id="right-radius" min="0" step="0.1" inputmode="decimal" value="21.6">
+    </span><span id="third-radius-control" class="rotation-control" hidden><label for="third-radius">R3 (px)</label>
+      <select id="arc-sign-3" aria-label="Sign of R3"><option value="-1">−</option><option value="1" selected>+</option></select>
+      <input type="number" id="third-radius" min="0" step="0.1" inputmode="decimal" value="14">
+    </span></div>
+  </div>
+  <p id="app-message" class="app-message" role="status" hidden></p>
+  <section id="sweep" class="panel sweep" aria-labelledby="sweep-label" hidden>
+    <div class="sweep-heading"><h2 id="sweep-label">Rotation sweep</h2><span class="meta" id="sweep-scale">3.5° steps</span></div>
+    <div class="sweep-actions">
+      <button class="outline-button" id="sweep-prev" type="button" aria-label="Previous angle">←</button>
+      <button class="outline-button" id="sweep-play" type="button">Play</button>
+      <button class="outline-button" id="sweep-next" type="button" aria-label="Next angle">→</button>
+    </div>
+    <div class="sweep-timeline">
+      <label class="sr-only" for="sweep-slider">Sweep angle</label>
+      <input id="sweep-slider" type="range" min="0" max="357" step="3.5" value="0">
+      <span>0°</span><span>357°</span>
+    </div>
+    <div class="sweep-position"><output id="sweep-angle" for="sweep-slider">0°</output><span id="sweep-frame" class="meta">1 / 103</span></div>
+  </section>
+
+  <section class="panel ridge-panel" aria-labelledby="ridge-title">
+    <div class="ridge-bar">
+      <div class="ridge-heading"><h2 id="ridge-title">Ridge trace</h2><span class="meta" id="ridge-stride"></span></div>
+      <div class="ridge-actions">
+        <button class="outline-button" id="detect-ridge" type="button" disabled>Detect Ridge</button>
+        <button class="outline-button" id="step-ridge" type="button" disabled>Follow Ridge Step</button>
+        <button class="outline-button" id="reverse-ridge" type="button" title="Step once against the current tangent and continue in that direction" disabled>Reverse step</button>
+        <label class="angle-correction-control" title="Find a signed radius and refine the tangent in 0.1° steps. Uncheck to keep your manual grid."><input type="checkbox" id="fit-ridge-radius" checked> Fit radius on step</label>
+      </div>
+      <div class="ridge-actions ridge-history">
+        <select id="ridge-points" aria-label="Recall a saved ridge point" disabled></select>
+        <button class="outline-button" id="undo-ridge" type="button" title="Remove the most recently saved point" disabled>Undo last</button>
+        <button class="outline-button" id="export-ridge" type="button" disabled>Trace CSV ↓</button>
+      </div>
+    </div>
+    <div class="ridge-details">
+      <output id="ridge-result" aria-live="polite"></output>
+      <button type="button" id="zoom-ridge" hidden>Zoom to ridge</button>
+      <details id="ridge-log" hidden>
+        <summary>Radius history</summary>
+        <p>Select a point to resume. RMS is the distance of the peaks from the transformed centreline, in pixels. A straight grid has zero curvature and infinite radius.</p>
+        <div class="ridge-scroll">
+          <table aria-label="Ridge radius history">
+            <thead><tr><th>Point</th><th>From</th><th>Centre (px)</th><th>Angle</th><th>Radius (px)</th><th>Straight RMS</th><th>Final RMS</th><th>Mode</th></tr></thead>
+            <tbody id="ridge-log-body"></tbody>
+          </table>
+        </div>
+      </details>
+      <details><summary>How it works</summary>
+        <p>Pick a point near a crest. Detect Ridge searches 180° around the grid direction using centered X + Y, then refines the angle and midpoint on the selected Z measurements. It looks for a peak with lower samples on both sides in at least 60% of columns. A weighted line through interpolated peaks gives the tangent. RMS measures their sideways scatter in pixels.</p>
+        <p>The pink point marks the estimated peak and the arrow follows local X. Image coordinates are (column, row), with rows increasing downward. Z is RGB change. Its slope is the change in peak Z per pixel along the tangent. The separate bottom fit does not affect detection.</p>
+        <p>The original pixels must have directional contrast. In the signed RGB X correction modes, each corrected row has a single Z value. The fit uses the original Y distances for angle and RMS, and the corrected distances for peak position and height.</p>
+        <p>Follow Ridge Step moves ¼ of the square width along the last unit tangent, then corrects sideways and refits within 30°. Reverse step starts in the opposite direction. The 3×3 square uses a 5×5 fit to bracket the peak. Sharp turns, competing ridges or weak contrast can interrupt a trace.</p>
+        <p>Fit radius on step tests a straight grid and arcs of both signs. It uses pixel-area averaging and refines the angle in 0.1° increments. The search aims to put each column’s peak on the middle row of the straightened grid. Z heights stay measured. A bend must reduce centreline RMS by at least 0.01 px and 5% with at least as many peak columns. The fit also checks peak strength. If a straight fit fails, the previous arc can guide the next step.</p>
+        <p>Looking along the pink arrow, positive R bends right and negative R bends left. Reversing travel reverses the sign convention. These are local image radii. Small squares and noisy peaks can give uncertain values. Uncheck Fit radius on step to use your existing manual grid, including multiple radii.</p>
+        <p>Choose a saved point to resume or branch. Detect Ridge starts a separate trace. Points are saved locally for this image when browser storage is available. Export the CSV to keep a copy.</p>
+      </details>
+    </div>
+    <p role="status" id="ridge-warning" hidden></p>
+  </section>
+
+  <div class="workbench">
+    <section class="panel image-panel" aria-labelledby="image-heading">
+      <div class="panel-header">
+        <h2 id="image-heading">Source image</h2>
+        <label class="angle-correction-control"><input type="checkbox" id="show-vectors" checked> X / Y arrows</label>
+        <span id="image-size" class="meta">Loading…</span>
+      </div>
+      <div class="image-stage" id="image-stage">
+        <div class="image-frame" id="image-frame">
+          <canvas id="image-canvas" tabindex="0" aria-label="Left-click to select a pixel. Scroll to zoom, right-drag to pan, or use arrow keys to move the selection."></canvas>
+        </div>
+        <div id="pixel-marker" aria-hidden="true"></div>
+        <div id="patch-marker" aria-hidden="true"></div>
+        <canvas id="curved-footprint" aria-hidden="true" hidden></canvas>
+        <div id="corrected-footprint" aria-hidden="true" hidden></div>
+        <div class="square-previews" id="square-previews">
+          <figure class="corrected-square" id="corrected-square" hidden>
+            <figcaption><span id="corrected-square-title">Corrected grid</span><output id="corrected-square-angle"></output></figcaption>
+            <canvas id="corrected-square-canvas" width="168" height="168" aria-label="Rotated grid filled with each square’s area-weighted RGB colour"></canvas>
+            <output id="corrected-square-rgb" class="corrected-square-rgb">Centre RGB —</output>
+            <output id="corrected-square-valid" class="corrected-square-rgb" hidden></output>
+            <output id="corrected-square-curvature" class="corrected-square-rgb" hidden></output>
+          </figure>
+          <figure class="corrected-square" id="transformed-square" hidden>
+            <figcaption><span id="transformed-square-title">Transformed grid</span></figcaption>
+            <canvas id="transformed-square-canvas" width="168" height="168" aria-label="Area-normalised colours on an evenly spaced square grid"></canvas>
+            <output id="transformed-area-range" class="corrected-square-rgb"></output>
+          </figure>
+        </div>
+        <button id="reset-image" class="reset-view image-reset" type="button" title="Reset image view" aria-label="Reset image view">↺</button>
+      </div>
+      <div class="panel-footer image-footer">
+        <div class="source-name"><span id="image-name">Alpine lake</span><span class="meta">Left click select · Right drag pan · Scroll zoom</span></div>
+        <div class="pixel-summary"><span class="swatch" id="pixel-swatch"></span><div><strong id="pixel-coordinate">—</strong><span class="meta" id="pixel-color">RGB —</span></div></div>
+      </div>
+      <div class="axis-readout" id="axis-readout">
+        <span>Source step (column, row)</span>
+        <span><b>X</b> <output id="source-x-vector"></output></span>
+        <span><b>Y</b> <output id="source-y-vector"></output></span>
+      </div>
+    </section>
+
+    <section class="panel view-panel" aria-labelledby="viewer-heading">
+      <div class="panel-header"><h2 id="viewer-heading">3D distance surface</h2><div class="viewer-options">
+        <select id="direction" aria-label="Direction of adjacent difference">
+          <option value="sum" selected>Centered X + Y</option><option value="difference">Centered X − Y</option>
+          <option value="area_sum">Area-aligned X + Y</option>
+          <option value="area_y_minus_x">Area-aligned Y − X</option>
+          <option value="area_median_sum">Median-corrected Y (fitted X)</option>
+          <option value="signed_x_mean">Signed RGB X correction · mean</option>
+          <option value="signed_x_median">Signed RGB X correction · median</option>
+          <option value="x">Horizontal (X)</option><option value="y">Vertical (Y)</option><option value="radial">Radial</option>
+        </select>
+        <select id="surface-layout" aria-label="3D grid layout" hidden>
+          <option value="transformed" selected>Transformed 3D grid</option>
+          <option value="curved">Curved 3D grid</option>
+        </select>
+        <span id="render-status" class="renderer"><span></span>WebGL2</span>
+      </div></div>
+      <div class="surface-comparison" id="surface-comparison">
+      <div class="view-stage" id="before-stage" hidden>
+        <canvas id="before-gl-canvas" tabindex="0" aria-label="3D Y distance before signed RGB correction"></canvas>
+        <canvas class="tangent-overlay" aria-hidden="true"></canvas>
+        <div class="view-overlay"><div class="view-title"><span>BEFORE · Y DISTANCE</span></div></div>
+        <p id="before-view-error" role="status" hidden></p>
+      </div>
+      <div class="view-stage">
+        <canvas id="gl-canvas" tabindex="0" aria-label="Measured RGB distance surface. Left-drag to orbit, right-drag to pan, and scroll to zoom."></canvas>
+        <canvas class="tangent-overlay" aria-hidden="true"></canvas>
+        <div class="view-overlay">
+          <div class="view-title"><span id="view-caption">RGB DISTANCE</span><strong id="view-range">—</strong></div>
+          <button id="reset-view" class="reset-view" type="button" title="Reset view" aria-label="Reset view">↺</button>
+        </div>
+        <div class="scale" id="view-scale" aria-hidden="true">
+          <span id="scale-max">—</span><div class="scale-strip"><span id="scale-zero" hidden>0</span></div><span id="scale-min">0</span>
+        </div>
+        <p id="view-error" role="status" hidden></p>
+      </div>
+      </div>
+      <div class="panel-footer view-footer"><span><b>Left drag</b> Orbit</span><span><b>Right drag</b> Pan</span><span><b>Scroll</b> Zoom</span><span class="sample-key" id="sample-key">Measured cells</span></div>
+      <div class="fit-options">
+        <label class="angle-correction-control"><input type="checkbox" id="fit-bottom" checked> Fit bottom surface</label>
+        <select id="fit-model" aria-label="Bottom surface model"><option value="quadratic">Quadratic</option><option value="plane">Plane</option></select>
+        <label class="angle-correction-control"><input type="checkbox" id="show-measurements" checked> Show measured Z</label>
+      </div>
+    </section>
+  </div>
+
+  <section id="bottom-panel" class="panel analysis-panel" aria-labelledby="bottom-heading" hidden>
+    <div class="panel-header analysis-header">
+      <div><h2 id="bottom-heading">Lower surface · least squares</h2><p id="bottom-status" role="status"></p></div>
+      <div class="download-actions">
+        <button class="outline-button" id="bottom-center" type="button">Centre probe</button>
+        <button class="outline-button" id="export-bottom" type="button">Download fit CSV <span aria-hidden="true">↓</span></button>
+      </div>
+    </div>
+    <div id="bottom-result">
+      <dl class="stats fit-stats">
+        <div><dt id="bottom-probe">Centre Z</dt><dd id="bottom-z"></dd></div>
+        <div><dt>Grid X · right / left</dt><dd id="bottom-x"></dd></div>
+        <div><dt>Grid Y · up / down</dt><dd id="bottom-y"></dd></div>
+        <div><dt>RMS gap · all cells</dt><dd id="bottom-rms"></dd></div>
+      </dl>
+      <div class="bottom-cuts">
+        <figure><figcaption>Along X <span>Left to right</span></figcaption><canvas id="cut-x" aria-label="X profile of measured and fitted Z"></canvas></figure>
+        <figure><figcaption>Along Y <span>Bottom to top</span></figcaption><canvas id="cut-y" aria-label="Y profile of measured and fitted Z"></canvas></figure>
+      </div>
+      <div class="cut-legend"><span>Measured Z</span><span>Lower surface</span><p id="cut-note"></p></div>
+    </div>
+    <details class="method"><summary>How the bottom and tangent angles are estimated</summary>
+      <p>Work in the evenly spaced grid, with X to the right and Y up before rotation. The arrows turn with the source patch. At its centre, X is tangent to the curved grid and Y is perpendicular to X. The transformed square shows these axes straightened. The 3D layout changes how these same values are drawn.</p>
+      <p>For clockwise rotation θ, a one-pixel step on the source image is X = (cos θ, sin θ) or Y = (sin θ, −cos θ) in column and row coordinates. Source row numbers increase downward. In a table marked Δy ↓, negate the row offset to get the probe’s Y coordinate. The 3D arrows show the fitted tangents at the probe, projected through the current camera. Their lengths are scaled for readability.</p>
+      <p>Fit B(x,y) = a + bx + cy + dx² + exy + fy². The plane uses a, b and c. Minimize Σ wᵢ (Zᵢ − Bᵢ)² subject to Bᵢ ≤ Zᵢ at every measured cell. Unsigned distances also require Bᵢ ≥ 0. Signed modes allow the fit down to −max |Z|. The fitted centre stays inside the display range. The 3D mesh connects fitted cells by triangles.</p>
+      <p>Low cells have full weight. Above the lower quartile Q, w = 1 / (1 + ((Z − Q) / s)²), with s = max(1, median − Q) using lower order statistics. This reduces the pull of tall peaks. An isolated low value can still pull the fit down. The RMS gap includes every peak. A contact has a gap below 0.000001.</p>
+      <p>The rightward slope is b + 2dx + ey. The upward slope is c + ex + 2fy. Take the arctangent of each slope in degrees, reversing its sign for the opposite direction. A positive angle rises along that arrow. Angles use one RGB-distance unit per grid pixel and are independent of the viewer’s vertical scaling.</p>
+      <p>Z measures image contrast. Physical tilt and depth of the upholstery require a calibrated height map or a calibrated multi-view reconstruction. A 3×3 patch gives four Z cells, so it uses a plane. A quadratic needs at least nine valid cells with independent terms. At the edge, the app offers a probe on a supported cell when the centre is missing.</p>
+    </details>
+  </section>
+  <section class="panel analysis-panel" aria-labelledby="analysis-heading">
+    <div class="panel-header analysis-header">
+      <div><h2 id="analysis-heading">Measured cell distances</h2><p id="distance-description">Each value is a vertex height on the surface.</p></div>
+      <div class="download-actions">
+        <button id="export" class="outline-button" type="button" title="Includes paired signed RGB changes along both grid axes" disabled>Download CSV <span aria-hidden="true">↓</span></button>
+        <button id="export-curved-rgb" class="outline-button" type="button" title="Includes original pixel RGB, overlap areas and the resulting curved tile RGB" hidden>Download curved RGB <span aria-hidden="true">↓</span></button>
+        <button id="export-sweep" class="outline-button" type="button" disabled hidden>Download sweep <span aria-hidden="true">↓</span></button>
+      </div>
+    </div>
+    <dl class="stats">
+      <div><dt>Cell samples <span id="cell-grid-size"></span></dt><dd id="sample-count">—</dd></div>
+      <div><dt id="measured-max-label">Maximum measured distance</dt><dd id="measured-max">—</dd></div>
+    </dl>
+    <div id="profile-panel" class="profile-panel" hidden>
+      <h3>Y profiles across X</h3>
+      <p><span class="profile-before">Before</span><span class="profile-after">After correction</span></p>
+      <svg id="profile-plot" viewBox="0 0 600 225" role="img" aria-label="Before and after Y distance profiles. Each line follows one X column."></svg>
+    </div>
+    <div class="distance-table"><table aria-label="Measured distances by cell-center offset" id="distance-grid"></table></div>
+    <details class="method"><summary>How distances are measured</summary>
+      <p><strong>Distance.</strong> Z = √(ΔR² + ΔG² + ΔB²), using 8-bit sRGB channels. An N×N pixel neighborhood has (N−1)×(N−1) cells. X and Y compare each cell’s upper-left grid point with its right or lower neighbor along the grid axes. Radial mode compares each cell center to the point one pixel inward, stopping at the selected pixel when it is closer.</p>
+      <p><strong>Centered modes.</strong> X² takes half the squared RGB change from the top edge and half from the bottom. Y² takes half from the left edge and half from the right. The sum uses Z = √(X² + Y²). The difference uses the square root of |X² − Y²| with the sign of X² − Y². Hover over a cell to see both squared contributions.</p>
+      <p><strong>Area-aligned X + Y.</strong> On a 9×9 RGB grid, horizontal edge powers have 9 rows by 8 columns. Vertical edge powers have 8 rows by 9 columns. Overlay eight 9/8-pixel strips across the nine X-edge rows and across the nine Y-edge columns. Each new value is the sum of the two source powers times their area ratios. The view combines the aligned powers as Z = √(X² + Y²).</p>
+      <p><strong>Area-aligned Y − X.</strong> Compute Y and X as the square roots of their aligned powers, then subtract X from Y. Positive Z means Y is stronger. Negative Z means X is stronger. The 3D view scales around zero using the largest absolute Z. The CSV includes raw and scaled Z.</p>
+      <p><strong>Median-corrected Y.</strong> Differences point left to right for X and bottom to top for Y. For a 9×9 RGB grid, area-align the 8-wide by 9-high X distances and 9-wide by 8-high Y distances onto the same 8×8 grid. Use X′ = median(X) − X and fit Z = Y + gX′ with g between −1 and 1. The fit minimizes the RMS variation across X at each Y on this patch. The CSV keeps the gain, signed RGB differences, and both RMS values.</p>
+      <p><strong>Signed RGB X correction.</strong> Take signed X differences to the right and Y differences upward. Along each row of Y edges, accumulate the change in signed X between the two pixel rows. Use the channel-wise mean or median to center that accumulated change, then subtract it from signed Y. Area-align the RGB vectors before taking their lengths. Each connected span shares a reference and assumes a uniform feature across X. The CSV includes the original and corrected Y distances and corrected signed RGB vector.</p>
+      <p><strong>Rotation.</strong> Positive angles rotate the grid clockwise. With Pixel angle correction on, each rotated sample is an area-weighted RGB average. Multiply each source pixel’s RGB by its overlap area divided by the total sample area, then add the contributions. Distances use these averaged RGB values. Samples that would extend outside the image are omitted.</p>
+      <p><strong>Other sampling modes.</strong> Angled pixel averaging uses a single pixel at a whole-pixel position and a 50/50 average at a half-pixel position. With both boxes off, the app uses bilinear centre-point sampling.</p>
+      <p><strong>Curvature adjustment.</strong> Enter a signed radius or use the arrows for 1 px steps. The circle centre lies on the rotated grid’s Y axis and the arc runs along X. The radius magnitude must exceed half the grid width. Each curved tile uses the exact area from the warp and subdivides its arcs to compute overlaps directly against the original image pixels. Multiply each source RGB by its overlap divided by the curved tile area and sum before measuring X and Y. Download curved RGB to inspect the area ratios. The 3D layout menu switches between the transformed and curved positions.</p>
+      <p><strong>Surface.</strong> Each measured cell center is a vertex at its RGB distance. Triangles connect neighboring vertices.</p>
+      <p><strong>Multiple radii.</strong> Choose two equal halves or three equal thirds along local X, then set each sign and magnitude from left to right. Positive curvature turns toward local image-down. Each radius magnitude must exceed half the grid width. The rotation sets the tangent at the center. Neighboring arcs share a position and tangent. Each tile uses its overlap with the original pixels across every join.</p>
+    </details>
+  </section>
+</main>
+</body>
+</html>
