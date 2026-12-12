@@ -102,6 +102,24 @@ public final class FitLabDeviceTest {
         fail(message);
     }
 
+    @Test public void autoFitOpensGrammarAndMotion() throws Exception {
+        awaitCondition("!!window.FitLabGrammar && !!window.FitLabStudio", "Production tools missing");
+        evaluate("document.getElementById('projectSample').click();"
+                + "document.getElementById('produceChair').click();true");
+        awaitCondition("FitLabFieldProject.current()?.candidate?.attempts?.length===5",
+                "Search did not complete");
+        assertEquals(Boolean.TRUE, evaluate("(()=>{const r=FitLabFieldProject.current().candidate;"
+                + "return r.loss===Math.min(...r.attempts.map(a=>a.loss))})()"));
+        evaluate("document.getElementById('stepGrammar').click();true");
+        assertEquals(Boolean.TRUE, evaluate("document.getElementById('grammarDialog').open && "
+                + "FitLabGrammar.parse(document.getElementById('grammarText').value).mesh.vertices.length===160"));
+        evaluate("document.getElementById('grammarAnimate').click();true");
+        awaitCondition("!!document.getElementById('stKey1') && !document.getElementById('stPNG').disabled",
+                "Motion preview unavailable");
+        evaluate("document.getElementById('stKey1').click();true");
+        assertEquals(120, evaluate("document.getElementById('stNumberturn').valueAsNumber"));
+    }
+
     @Test public void noisePanelChecksTheOriginalChairPixels() throws Exception {
         awaitCondition("!!window.FitLabCloseField", "Pixel Field unavailable");
         evaluate("document.getElementById('fieldHome').click(); true");

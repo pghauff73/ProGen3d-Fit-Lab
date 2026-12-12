@@ -1,5 +1,7 @@
 # ProGen3D Fit Lab
 
+Fit Lab 1.0 adds a guided Android photo workflow, five fitting strategies, per-view diagnostics, an editable P3D chair grammar and keyframed Studio playback. Follow the [photo-to-motion guide](android/PHOTO-TO-GRAMMAR.md) for controls, results, export formats and limits. The existing offline activation key still works.
+
 Fit Lab 0.9 requires a signed offline activation key on Android, in the browser and in standalone Pixel Field. Read the [activation and issuer guide](licensing/README.md).
 
 Fit Lab 0.8 adds progressive path tracing, measured HDR calibration and material-specific RGB noise models. Open the [guide](docs/pixel-field/reference.md) and [two-page experiment report](docs/pixel-field/reference.pdf).

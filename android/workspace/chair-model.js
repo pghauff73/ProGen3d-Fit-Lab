@@ -54,8 +54,11 @@
     return result;
   }
   function geometry(input, scale=1) {
+    return volumeGeometry(volumes(input),scale);
+  }
+  function volumeGeometry(shapes,scale=1){
     const vertices=[], triangles=[];
-    for(const [part, volume] of volumes(input).entries()){
+    for(const [part, volume] of shapes.entries()){
       const theta=radians(volume.angle), c=Math.cos(theta), s=Math.sin(theta);
       const rings=volume.sections.map(({depth,polygon})=>polygon.map(([u,v])=>{
         const p=[u,v*c-depth*s,v*s+depth*c].map((x,i)=>(x+volume.centre[i])*scale);
@@ -237,7 +240,59 @@
     const mesh=geometry(best.params,scale);
     const scores=workingViews.map(view=>({id:view.id,role:view.role,
       ...score(raster(mesh,view.camera,fov,view.width,view.height).ids,view.target,view.excluded)}));
-    return {...best,scores,completed,fov,poses:Object.fromEntries(workingViews.map(view=>[view.id,view.camera]))};
+    return {...best,scores,completed,fov,orbits:Object.fromEntries(workingViews.map(v=>[v.id,v.orbit])),poses:Object.fromEntries(workingViews.map(view=>[view.id,view.camera]))};
+  }
+  // Recover a camera seed per training view. Never search over a holdout.
+  function align(data,params,fov,advance){
+    const mesh=geometry(params,data.scale);
+    return data.views.map(view=>{
+      if(view.role!=='fit')return view;
+      const {width:w,height:h,target,excluded}=view;
+      let top=h,bottom=-1;
+      for(let i=0;i<target.length;i++)if(target[i]&&!excluded?.[i]){
+        top=Math.min(top,Math.floor(i/w));bottom=Math.max(bottom,Math.floor(i/w));
+      }
+      const height=params.seatHeight+params.backHeight;
+      const distance=limit(height*h/(Math.max(1,bottom-top+1)*2*Math.tan(radians(fov*.5))),.65,6);
+      let orbit=view.orbit,best=-1;
+      for(const pitch of [6,24,42])for(let yaw=-180;yaw<180;yaw+=30){
+        const candidate={pitch,yaw,distance,target:height/2+(top+bottom+1-h)*height/(2*(bottom-top+1))};
+        const camera=cameraFromOrbit(candidate,data.scale);
+        const overlap=score(raster(mesh,camera,fov,w,h).ids,target,excluded).iou;
+        if(overlap>best){orbit=candidate;best=overlap}
+        advance(view.id);
+      }
+      return {...view,orbit,camera:cameraFromOrbit(orbit,data.scale)};
+    });
+  }
+  function search(data,progress){
+    const strategies=['Fixed cameras','Refine cameras and FOV','Wide orbit search','Tall back and wider lens','Polish best fit'];
+    const attempts=[];
+    let best=null,completed=0,bestIndex=-1;
+    for(const [i,label] of strategies.entries()){
+      let tested=0;
+      const report=(fraction,id)=>progress?.(i+fraction,strategies.length,label,id,best?.loss);
+      const step=id=>{tested++;if(tested%8===1)report(tested/(36*data.views.filter(v=>v.role==='fit').length)*.35,id)};
+      try{
+        const sweep=i===2||i===3,polish=i===4&&best;
+        const parameters=polish?best.params:i===3?parametersForTall(data.parameters):data.parameters;
+        const fov=polish?best.fov:i===3?limit(data.fov+11,20,75):data.fov;
+        const views=sweep?align(data,parameters,fov,step):polish?data.views.map(v=>({...v,orbit:best.orbits[v.id],camera:best.poses[v.id]})):data.views;
+        const result=fit({...data,views,parameters,fov,refine:i!==0},(n,total)=>{
+          tested++;
+          if(n===1||n%6===0||n===total)report((sweep?.35:0)+(sweep?.65:1)*n/total);
+        });
+        if(!Number.isFinite(result.loss))throw Error('No finite objective');
+        attempts.push({label,tested,loss:result.loss,fov:result.fov});
+        if(!best||result.loss<best.loss){best=result;bestIndex=i}
+      }catch(error){attempts.push({label,tested,error:error.message})}
+      completed+=tested;
+    }
+    if(!best)throw Error('All approaches failed. '+attempts[0].error);
+    return {...best,completed,attempts,bestIndex};
+  }
+  function parametersForTall(seed){
+    return parameters({...seed,backHeight:.53,depth:.5,legWidth:.037,backTilt:-13});
   }
   function landmarks(mesh){
     const values={};
@@ -254,5 +309,5 @@
     }
     return values;
   }
-  scope.FitLabChair={defaults,ranges,parts,presetYaw,parameters,geometry,grammar,obj,cameraFromOrbit,makeProjector,raster,mask,score,fit,landmarks};
+  scope.FitLabChair={defaults,ranges,parts,presetYaw,parameters,geometry,grammar,obj,cameraFromOrbit,makeProjector,raster,mask,score,fit,search,volumeGeometry,landmarks};
 })(globalThis);

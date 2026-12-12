@@ -155,8 +155,10 @@
     const rgba=ctx.getImageData(0,0,w,h).data;
     const mask=poly=>poly?.length>=3?FitLabChair.mask(poly,w,h):null;
     let target=mask(v.outline);
-    if(!target && v.fixtureMask){
-      const bitmap=new Image();bitmap.src=v.fixtureMask;await bitmap.decode();
+    const accepted=project.accepted;
+    const autoMask=accepted?.inputRevision===project.inputRevision&&accepted.views.find(view=>view.id===v.id)?.autoMask;
+    if(!target && (v.fixtureMask||autoMask)){
+      const bitmap=new Image();bitmap.src=v.fixtureMask||autoMask;await bitmap.decode();
       ctx.imageSmoothingEnabled=false;ctx.drawImage(bitmap,0,0,w,h);
       const a=ctx.getImageData(0,0,w,h).data;
       target=Uint8Array.from({length:w*h},(_,j)=>a[j*4]>127?1:0);
@@ -191,7 +193,14 @@
         if(ticket!==epoch)return;
         if(data.query){
           queryId=++serial;
-          if(!FitLabNative.queryCurves(queryId,JSON.stringify({version:1,...data.query})))worker.postMessage({owners:null});
+          const id=queryId;
+          const fallback=()=>{
+            if(worker&&ticket===epoch&&id===queryId){queryId=0;worker.postMessage({owners:null})}
+          };
+          try{
+            if(!FitLabNative.queryCurves(id,JSON.stringify({version:1,...data.query})))fallback();
+            else setTimeout(fallback,10000);
+          }catch{fallback()}
           return;
         }
         if(data.progress){status(data.progress);return}
@@ -248,7 +257,9 @@
     const data=project?{mesh:FitLabChair.geometry(model.params,model.scale),
       paths:active?Object.fromEntries(model.changed.map(k=>[k,paths[k]])):null}:
       {rings:FitLabAssets.chair.rings,paths};
-    window.FitLabStudio({...data,name:(project?.name||'Dining chair')+(active?' · fitted':' · original'),
+    const owner=project;
+    const timeline=owner?{motion:owner.motion,saveMotion:motion=>store.edit(owner,{motion})}:{};
+    window.FitLabStudio({...data,...timeline,name:(project?.name||'Dining chair')+(active?' · fitted':' · original'),
       views:model.views.map((v,i)=>({label:v.label,cam:v.cam,photo:photos[i].src}))},view);
   };
   $('curveRun').onclick=run;

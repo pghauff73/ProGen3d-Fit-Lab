@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111719"><meta name="color-scheme" content="dark"><title>ProGen3D Fit Lab · Live workspace</title>
-<style>/* @include studio.css */</style><style>/* @include field.css */</style><style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style><style>/* @include flow.css */</style></head><body>
+<style>/* @include studio.css */</style><style>/* @include field.css */</style><style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style><style>/* @include flow.css */</style><style>/* @include production.css */</style></head><body>
 <noscript>Enable JavaScript to activate ProGen3D Fit Lab.</noscript>
 <template id="licensedContent" data-product="Fit Lab">
 <header class="brandbar"><div class="brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="m16 2 12 7v14l-12 7-12-7V9zM4 9l12 7 12-7M16 16v14M10 5.5l12 7"/></svg></div><h1>ProGen3D <strong>Fit Lab</strong></h1><span class="headerfile">Chair.p3d</span><span class="status" id="status"><i></i><span>Ready</span></span></header>
@@ -75,18 +75,31 @@
  </dialog>
  <main id="projectContent" class="project-content">
   <section id="projectListScreen" class="project-page">
-   <div class="project-intro">
-    <h1>Your chair projects</h1>
-    <p>Compare chair photos with a fitted mesh, inspect image evidence and export the result.</p>
-   </div>
-   <div id="projectCards" class="project-cards"></div>
+   <section class="production-hero">
+    <div><small>PHOTO TO 3D  /  CHAIR</small>
+     <h1>Fit a chair from photos</h1>
+     <p>Start with two or more angles. Keep the whole chair in view against a plain background.</p>
+     <button id="quickPhotos">＋ Add photos</button>
+    </div>
+    <svg viewBox="0 0 170 195" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-width="1.6">
+     <g stroke="#71bfb7" opacity=".45"><path d="M5 142l88-30 72 32-87 38zM17 154l100-37M48 170l100-42M27 132l80 38M62 120l78 36"/></g>
+     <g stroke="#b5faf0" fill="#1b6266"><path d="M20 92v49l5 2 3-48m56 18-1 54-5-1-3-55m68-22-3 52-5 2-3-48M81 82v48l-5 2-3-50"/>
+     <path d="M20 85l60-17 66 18v9l-68 25-58-26z"/><path fill="#3c8887" d="M20 85l61-18 65 19-68 24z"/>
+     <path d="M81 70L70 12l8-2 68 12 9 6-9 58z"/><path fill="#36928c" d="M81 70L70 12l74 16 2 58z"/>
+     <path d="M144 28l11 0M78 110v10M48 97l65-21m-62-1 61 23m-5-78 6 56M76 41l69 17" fill="none" stroke-opacity=".6"/></g>
+     <g fill="#ffcc83"><circle cx="20" cy="85" r="3"/><circle cx="78" cy="110" r="3"/><circle cx="146" cy="86" r="3"/><circle cx="70" cy="12" r="3"/><circle cx="144" cy="28" r="3"/></g>
+    </svg>
+   </section>
    <div class="project-actions">
-    <button id="projectNew" class="project-primary">New chair project</button>
+    <button id="projectNew">Blank project</button>
+    <button id="grammarHome">Grammar editor</button>
     <button id="projectSample">Open sample</button>
     <button id="manageActivation">Activation</button>
     <button id="flowHome" hidden>Inspect connected pixels</button>
     <button id="legStudyHome" hidden>Match bundled chair legs</button>
    </div>
+   <h2>On this device</h2>
+   <div id="projectCards" class="project-cards"></div>
    <section class="examples" aria-labelledby="examplesLabel">
     <h2 id="examplesLabel">Offline examples</h2>
     <div class="example-choices">
@@ -99,10 +112,20 @@
    </section>
   </section>
   <section id="projectEditorScreen" class="project-editor" hidden>
-   <nav class="project-steps" aria-label="Project workflow">
-    <button data-page="photos">Photos</button><button data-page="review">Review</button>
-    <button data-page="result">Result</button><button data-page="patch">Patches</button>
-   </nav>
+   <div class="production-path">
+    <nav id="productionTrack" aria-label="Project workflow">
+     <button data-page="photos">Photos</button><button data-page="review">Fit</button>
+     <button data-page="result">Result</button><button id="stepGrammar">Grammar</button>
+     <button id="stepMotion">Motion</button><i aria-hidden="true">➜</i>
+    </nav>
+    <div class="production-info">
+     <details id="productionReport"><summary id="productionState"></summary><div id="productionLog"></div></details>
+     <button data-page="patch">Patches</button>
+    </div>
+   </div>
+    <aside id="projectJob" class="project-panel project-job" role="status" hidden>
+      <strong id="projectJobText">Fitting chair</strong><progress id="projectProgress"></progress><button id="projectCancel">Cancel</button>
+    </aside>
    <div id="projectPhotos" class="project-page">
     <div class="project-section-head">
      <div><h2>Project photos</h2><p>Include front, side and rear angles. Keep the seat, back and feet visible.</p></div>
@@ -110,6 +133,7 @@
      <input type="file" id="projectFiles" accept="image/*" multiple hidden>
     </div>
     <label class="project-field">Project name <input id="projectName" type="text" maxlength="70"></label>
+    <div class="project-actions"><button id="produceChair" class="project-primary">Generate grammar →</button><span id="productionCount" class="project-micro"></span></div>
     <div id="projectGallery" class="project-gallery"></div>
     <div class="project-actions"><button id="curveProject">Auto fit curves</button><button id="fieldGallery">Pixel Field</button><button id="projectReview" class="project-primary">Review views</button></div>
    </div>
@@ -163,13 +187,15 @@
       <label class="project-check"><input type="checkbox" id="projectRefine"> Refine Fit cameras near their supplied settings</label>
      </details>
      <details><summary>Chair dimensions</summary><div id="projectChairFields" class="project-fields"></div></details>
-     <div class="project-actions"><button id="projectFit" class="project-primary">Fit chair</button><button id="legStudyReview" hidden>Match bundled chair legs</button></div>
+     <div class="project-actions"><button id="produceReview" class="project-primary">Auto fit</button><button id="projectFit">Fit chair</button><button id="fieldReview">Pixel Field</button><button id="legStudyReview" hidden>Match bundled chair legs</button></div>
     </section>
     <section id="projectResultTools" class="project-panel" hidden>
      <div class="project-section-head">
       <div><h2 id="projectResultTitle">Accepted result</h2><p id="projectResultText"></p></div>
       <div class="project-actions"><button id="curveResult">Auto fit curves</button><button id="projectAccept" class="project-primary" hidden>Accept fit</button><button id="projectExportOpen" class="project-primary">Export</button></div>
      </div>
+     <div class="project-actions"><button id="editGrammar" class="project-primary">Edit grammar</button><button id="editMotion">Motion preview</button><button id="fieldResult">Pixel Field</button></div>
+     <label class="project-check" id="followCurveLabel" hidden><input type="checkbox" id="followCurves"> Fit Bézier edges after acceptance</label>
      <div class="project-actions" id="projectOverlayControls" hidden>
       <label class="project-inline">Opacity <input type="range" id="projectOpacity" min="10" max="100" value="65"></label>
       <label class="project-check"><input type="checkbox" id="projectResidual"> Silhouette mismatch</label>
@@ -213,12 +239,19 @@
       <div id="projectPatchRows"></div>
      </div>
     </section>
-    <aside id="projectJob" class="project-panel project-job" role="status" hidden>
-      <strong id="projectJobText">Fitting chair</strong><progress id="projectProgress"></progress><button id="projectCancel">Cancel</button>
-    </aside>
    </div>
   </section>
  </main>
+ <dialog id="grammarDialog" aria-labelledby="grammarTitle">
+   <div class="grammar-sheet">
+    <div class="project-section-head"><div><small>➜ 04 / 05</small><h2 id="grammarTitle">Grammar editor</h2></div><button id="grammarClose">Close</button></div>
+    <p id="grammarSource"></p>
+    <details id="grammarDimensions"><summary>Chair dimensions</summary><div class="project-fields" id="grammarFields"></div><button id="grammarBuild">Generate from dimensions</button></details>
+    <textarea id="grammarText" aria-label="P3D chair source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" maxlength="120000"></textarea>
+    <div role="status" id="grammarStatus"></div>
+    <div class="project-actions"><button class="project-primary" id="grammarRender">View in 3D</button><button id="grammarAnimate">Animate →</button><button id="grammarSave">Save draft</button><button id="grammarDownload">P3D</button><button id="grammarOBJ">OBJ</button><button id="grammarReset">Reset</button></div>
+   </div>
+ </dialog>
  <dialog id="projectTextureDialog" class="project-dialog" aria-labelledby="projectTextureTitle">
   <div class="project-dialog-content">
    <div class="project-section-head"><div><h2 id="projectTextureTitle">Patch texture</h2><p id="projectTextureState"></p></div><button data-close="projectTextureDialog">Close</button></div>
@@ -352,7 +385,7 @@
 <script id="projectWorkerSource" type="text/plain">/* @include chair-model.js */
 self.onmessage = ({data}) => {
   try {
-    const result = self.FitLabChair.fit(data, (done,total) => postMessage({done,total}));
+    const result = self.FitLabChair[data.automatic?'search':'fit'](data, (done,total,label,viewId,best) => postMessage({done,total,label,viewId,best}));
     postMessage({result});
   } catch (error) {
     postMessage({error:error.message});
@@ -365,6 +398,9 @@ self.onmessage = ({data}) => {
 <script>/* @include project-texture.js */</script>
 <script>/* @include pixel-neighbors.js */</script>
 <script>/* @include viewer-bundle.js */</script>
+<script>/* @include auto-mask.js */</script>
+<script>/* @include grammar-editor.js */</script>
+<script>/* @include motion.js */</script>
 <script>/* @include project-ui.js */</script>
 <script>/* @include leg-study.js */</script>
 <script>/* @include flow-ui.js */</script>

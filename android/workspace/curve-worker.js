@@ -47,10 +47,22 @@ async function projectFit(input){
   }
   const model=Chair.geometry(params,scale),{paths,owners}=rimPaths(model);
   const measured=[];
+  let useNative=native;
+  async function checkDepth(triangles,probes){
+    if(useNative){
+      try{return await query(triangles,probes)}
+      catch{
+        useNative=false;
+        initialization+=' · Native depth unavailable, resumed locally';
+        postMessage({progress:initialization});
+      }
+    }
+    return visibility(triangles,probes);
+  }
   for(const [i,v] of views.entries()){
     postMessage({progress:'Measuring view '+(i+1)+' of '+views.length});
     v.cam={...(poses?.[v.id]||Chair.cameraFromOrbit(v.orbit,scale)),width:v.width,height:v.height,vfov_deg:fov};
-    const m=await extract(v,model,paths,owners,native?query:visibility);
+    const m=await extract(v,model,paths,owners,checkDepth);
     m.mask=maskFor(v,model,fov);
     if(m.mask && m.mask.iou==null)m.mask=null;
     measured.push(m);
@@ -61,7 +73,7 @@ async function projectFit(input){
   const grammar=Chair.grammar(params,scale);
   const after=writeChair(grammar,fit.paths,fit.changed,.001*scale);
   return {...fit,original:paths,views:annotate(measured,paths),adjusted:annotate(measured,fit.paths).map(v=>v.projected),
-    kind:'project',grammar,after,initialization,params,fov,scale,native,units:input.scaleMM?'metres':'relative units'};
+    kind:'project',grammar,after,initialization,params,fov,scale,native:useNative,units:input.scaleMM?'metres':'relative units'};
 }
 onmessage=async({data})=>{
   if('owners' in data){resolveOwner?.(data.owners);return}

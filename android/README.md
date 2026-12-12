@@ -1,5 +1,7 @@
 # ProGen3D Fit Lab for Android
 
+Fit Lab 1.0 adds a guided Android photo workflow, five fitting strategies, per-view diagnostics, an editable P3D chair grammar and keyframed Studio playback. Follow the [photo-to-motion guide](PHOTO-TO-GRAMMAR.md) for controls, results, export formats and limits. The existing offline activation key still works.
+
 ## Version 0.9.0
 
 All APK variants and the browser workspace require an offline activation key. On a clean device the activation test checks that native tools are unavailable. Activate the app before running the full workspace instrumentation suite. See the [activation guide](../licensing/README.md).
