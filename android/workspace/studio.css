@@ -18,8 +18,8 @@
 #stGPU{position:absolute;bottom:10px;left:12px;color:#edf8ff;background:#102334c9;border-radius:6px;padding:5px 9px;font:11px system-ui;pointer-events:none}
 .st-foot{font-size:12px;color:#c2d6df;justify-content:space-between}
 .st-panel{min-height:0;min-width:0;overflow:auto;background:#172c3c;border-left:1px solid #314758;scrollbar-color:#436075 transparent}
-#stTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;position:sticky;z-index:1;top:0;background:#172c3c;padding:12px}
-#studioDialog #stTabs button{padding:6px 0;font-size:12px}
+#stTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;position:sticky;z-index:1;top:0;background:#172c3c;padding:12px}
+#studioDialog #stTabs button{padding:6px 0;font-size:11px}
 #stSettings{padding:0 18px;font-size:13px}
 #stSettings h3{font:650 15px system-ui;margin:15px 0 8px;color:#bbf0ea}
 #stSettings p,#stMessage{font:13px/1.45 system-ui;color:#b1cad7;margin:10px 0}
@@ -55,3 +55,13 @@
  #stHint{display:none}
 }
 @media(max-width:370px){#studioTitle{font-size:13px}#studioDialog .st-head button{padding:5px;font-size:11px}}
+
+#stProbe{margin-top:10px;padding:12px;background:#102636;border:1px solid #365469;border-radius:9px}
+#stProbe summary{cursor:pointer;color:#bbf0ea;font-weight:650}
+#studioDialog #stProbe label,#studioDialog label.st-choice{justify-content:space-between;padding:4px 0}
+#studioDialog #stProbe input{width:42%}
+#studioDialog #stProbe input:invalid{border-color:#fb9477}
+#studioDialog button:disabled{opacity:.45;cursor:default}
+#studioDialog #stTraceStart,#studioDialog #stCalibrate{background:#aff0e2;color:#153a3a}
+#stTraceProgress,#stTraceWipe{accent-color:#8ce0d1;width:100%;margin-top:18px}
+#stTraceBadge{position:absolute;top:10px;left:12px;padding:6px 10px;background:#0a373bf0;color:#d1fff1;font:12px system-ui;border-radius:5px;pointer-events:none}

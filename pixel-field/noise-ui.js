@@ -1,3 +1,4 @@
+import { materialPanel } from './material-ui.js';
 import { studyNoise, seamNoise, noiseCSV } from './noise.js';
 
 export function noisePanel(readPatch,save){
@@ -5,6 +6,7 @@ export function noisePanel(readPatch,save){
   const f=x=>Number.isFinite(x)?x.toFixed(2):'—',pc=x=>Number.isFinite(x)?(x*100).toFixed(1)+'%':'—';
   const number=(id,x)=>el(id).textContent=x;
   let state,cacheKey,report,seam;
+  const updateMaterial=materialPanel(save,drawMap);
   function block(id,items){
     const list=el(id);list.replaceChildren();
     for(const [name,value] of items){
@@ -18,7 +20,7 @@ export function noisePanel(readPatch,save){
     const n=grid?seam.size:79,half=(n-1)/2;
     const key=field.replace('grid-',''),prob=key==='tail'||key==='thresholdRisk';
     const signed=key==='error';
-    const max=prob?1:Math.max(.01,...points.map(p=>Math.abs(p[key]??0)));
+    const max=prob?1:Math.max(key==='materialSigma' ? .00001 : .01,...points.map(p=>Math.abs(p[key]??0)));
     const canvas=el('map'),ctx=canvas.getContext('2d'),side=canvas.width/n;
     ctx.fillStyle='#e5e9e6';ctx.fillRect(0,0,canvas.width,canvas.height);
     for(const p of points){
@@ -33,7 +35,7 @@ export function noisePanel(readPatch,save){
       ctx.lineWidth=1.5;ctx.strokeStyle='#fff';ctx.strokeRect(30*side,30*side,19*side,19*side);
       ctx.beginPath();ctx.arc(canvas.width/2,canvas.height/2,7,0,2*Math.PI);ctx.stroke();
     }
-    number('legend',(signed?'Teal −'+f(max)+' · White 0 · Rust +'+f(max):'Navy 0 · Lime '+(prob?'100%':f(max)))+
+    number('legend',(signed?'Teal −'+f(max)+' · White 0 · Rust +'+f(max):'Navy 0 · Lime '+(prob?'100%':key==='materialSigma'?max.toFixed(4):f(max)))+
       (grid?' · '+n+' × '+n+' cells':' · White box encloses test pixels'));
     el('probe').textContent=grid?'Tap a cell to read its raw and predicted Y contrast.':'Tap the map to inspect a source pixel.';
     canvas.onclick=e=>{
@@ -42,7 +44,7 @@ export function noisePanel(readPatch,save){
       const p=points.find(q=>q.x===x&&q.y===y);
       const label=grid?'Grid '+x+', '+y:'Pixel '+(Math.round(state.point.x)+x)+', '+(Math.round(state.point.y)+y);
       number('probe',!p?label+' · No data':label+' · '+(grid?'Z':'Observed')+' '+f(grid?p.z:p.value)+
-        ' · Predicted '+f(p.prediction)+' · Error '+f(p.error)+(grid?'':' · '+p.role+' · Tail '+pc(p.tail)));
+        ' · Predicted '+f(p.prediction)+' · Error '+f(p.error)+(grid?'':' · '+p.role+' · Tail '+pc(p.tail)+(key==='materialSigma'?' · σ '+p.materialSigma.toFixed(5):'')));
     };
   }
   function histogram(){
@@ -69,7 +71,7 @@ export function noisePanel(readPatch,save){
       el('threshold').reportValidity();el('threshold').value=report?.threshold??5;
       return render();
     }
-    const key=[source,Math.round(point.x),Math.round(point.y),el('channel').value,threshold,coverage].join('|');
+    const key=[state.request,Math.round(point.x),Math.round(point.y),el('channel').value,threshold,coverage].join('|');
     if(key!==cacheKey){
       const patch=readPatch(40,{x:Math.round(point.x),y:Math.round(point.y)});
       report=studyNoise(patch.data,patch.x,patch.y,el('channel').value,threshold,coverage);
@@ -98,7 +100,7 @@ export function noisePanel(readPatch,save){
         ['Lag X / Y',f(s.lagX)+' / '+f(s.lagY)],['Mean filter RMS',f(report.baseline)],['Predictor RMS',f(s.rms)],
         ['Interval coverage',pc(report.hitRate)],['Predicted risk',pc(report.predictedRisk)],['Observed rate',pc(report.observedRisk)],
         ['Brier score',Number.isFinite(report.brier)?report.brier.toFixed(4):'—']]);
-      histogram();
+      histogram();updateMaterial(report,state);
     }
     seam=seamNoise(neighborhood);
     const s=seam.summary;
@@ -119,11 +121,11 @@ export function noisePanel(readPatch,save){
         ...[0,1,2].map(i=>n.curvatureModel?radii[i]:null),p.x,p.y,p.z,p.prediction,p.error].join(','))];
     save(data.join('\n'),'noise-grid',n.samplingMethod);
   };
-  return (point,neighborhood,source)=>{
+  return (point,neighborhood,request,source)=>{
     if(!point){
       state=null;el('panel').hidden=true;return;
     }
-    state={point:{...point},neighborhood,source};
+    state={point:{...point},neighborhood,request,source};
     el('panel').hidden=false;render();
   };
 }

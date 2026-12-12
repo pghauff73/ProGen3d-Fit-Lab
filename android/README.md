@@ -1,5 +1,9 @@
 # ProGen3D Fit Lab for Android
 
+## Version 0.8.0
+
+Use **Rendering studio → Light** for HDR calibration and **Trace** for a path-traced reference. Open **Pixel Field → Material noise models** to compare surfaces and registered photo pairs. See the [guide and validation](../docs/pixel-field/reference.md).
+
 ## Version 0.7.0
 
 Open **Pixel Field** for the predictive noise maps or **Rendering studio** for camera matching, PBR materials, HDR cubemaps, shadows and OpenEXR export. See the [controls, study and build steps](../docs/pixel-field/studio.md).

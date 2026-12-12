@@ -1,5 +1,7 @@
 # Fit Lab 0.7 · Surface prediction and rendering studio
 
+The follow-up [Fit Lab 0.8 experiments](reference.md) cover calibrated HDR, path-traced reference renders and material-specific noise models.
+
 ## Check a photograph
 
 In **Projects → Offline examples → Pixel Field**, the Winthrop chair opens at (732, 683). The standalone Pixel Field page has a **Chair seam** shortcut. A photo project opens its own upright source in the same inspector. Scroll to **Surface noise & prediction**. Choose luma or a colour channel, an absolute error in 8-bit levels and a nominal 80%, 90% or 95% interval. Tap the map for a reading. **Source CSV** includes the split, input RGB, baseline, prediction, error, group, coverage and probabilities. **Grid CSV** exports the oriented Y-contrast experiment separately.

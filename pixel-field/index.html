@@ -229,6 +229,7 @@
         <select id="noise-metric" aria-label="Noise map">
           <option value="error">Source · signed residual</option><option value="mae">Source · expected absolute error</option>
           <option value="thresholdRisk">Source · exceedance probability</option><option value="tail">Source · empirical tail</option>
+          <option value="materialSigma">Material · predicted σ (select R, G or B)</option>
           <option value="grid-z">Aligned grid · raw Y contrast</option><option value="grid-prediction">Aligned grid · predicted Y contrast</option>
           <option value="grid-error">Aligned grid · Y residual</option>
         </select>
@@ -255,6 +256,41 @@
         <p>Orient X along the seam. Each cell uses the median raw Y contrast of other cells on its row, excluding immediate neighbours. Choose an aligned grid map to inspect the result.</p>
       </div>
     </div>
+    <details id="mat-box" open>
+      <summary>Material noise models</summary>
+      <div class="noise-options">
+        <label>Profile <select id="mat-name">
+          <optgroup label="Winthrop examples"><option value="piping">Seam piping</option><option value="upholstery">Upholstery</option><option value="timber">Timber</option></optgroup>
+          <optgroup label="My profiles"><option value="fabric">My fabric</option><option value="leather">My leather</option><option value="wood">My wood</option><option value="metal">My metal</option><option value="other">My other surface</option></optgroup>
+        </select></label>
+        <label>Measure <select id="mat-type"><option value="spatial">Spatial variation</option><option value="repeat">Repeat exposures</option></select></label>
+        <button type="button" class="outline-button" id="mat-export">Model CSV ↓</button>
+      </div>
+      <div id="mat-editing" hidden>
+        <p>Choose a 19 × 19 region of one material. Add several patches across different brightness levels. Profiles are shared on this device.</p>
+        <div class="button-group">
+          <button type="button" class="outline-button" id="mat-capture">Remember A</button>
+          <button type="button" class="outline-button" id="mat-add">Add this patch</button>
+          <button type="button" class="outline-button" id="mat-undo">Undo last</button>
+          <button type="button" class="outline-button" id="mat-discard">Discard A</button>
+        </div>
+        <p id="mat-waiting"></p><output id="mat-status" role="status"></output>
+      </div>
+      <div class="noise-columns">
+        <div>
+          <h3>Predicted standard deviation</h3>
+          <canvas id="mat-chart" width="670" height="252" aria-label="Red, green and blue standard deviation versus linear intensity"></canvas>
+          <p>Dots mark the centre. Dashed lines extrapolate beyond the measured range. Select a source RGB channel above to map its predicted σ.</p>
+        </div>
+        <div>
+          <h3>Variance = a × signal + b</h3>
+          <p id="mat-summary"></p>
+          <div class="distance-table"><table aria-label="Material noise coefficients"><thead><tr><th>RGB</th><th>Pixels</th><th>a</th><th>b</th><th>Centre σ</th></tr></thead><tbody id="mat-rows"></tbody></table></div>
+          <p id="mat-note"></p>
+          <p>Values use linear sRGB from 0 to 1. The selected example assumes a material. Spatial residuals include real texture and edges. Repeat estimates use half the variance of registered frame differences. Motion and lighting changes can inflate them.</p>
+        </div>
+      </div>
+    </details>
     <details><summary>How to read the estimates</summary>
       <p>The 79 × 79 source map centres on the nearest whole pixel. Each forecast combines four opposite pairs from a 3 × 3 ring, giving more weight to pairs with similar RGB. Luma uses encoded RGB on a 0–255 scale. Error is observed minus predicted. The test box contains up to 19 × 19 pixels. Training strips on the left and right set activity groups and median bias. Separate strips above and below calibrate absolute errors. Bands with fewer than 32 training or 32 calibration samples use the pooled reference. With insufficient data the map shows uncalibrated estimates. Only test pixels are held out of calibration.</p>
       <p>Exceedance probability is the fraction of calibration errors above the chosen threshold. The tail counts errors at least as large as the observation, with one added to both count and denominator. A small tail flags an unusual reading. Seams, light changes, fabric and image processing can all contribute. Intervals are empirical and require comparable reference pixels. Check actual coverage before using them.</p>

@@ -21,6 +21,27 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
     assert f.locator('#noise-forecast dd').count()==6
     assert f.locator('#noise-panel').evaluate('e=>e.scrollWidth<=e.clientWidth')
     f.locator('#noise-channel').select_option('g')
+    assert f.locator('#mat-rows tr').count()==3
+    f.locator('#noise-metric').select_option('materialSigma')
+    f.locator('#noise-map').click()
+    assert 'σ' in f.locator('#noise-probe').inner_text()
+    with page.expect_download() as event:
+        f.locator('#mat-export').click()
+    lines=event.value.path().read_text().splitlines()
+    assert len(lines)==4 and 'piping,spatial,8,G' in lines[2]
+    f.locator('#mat-name').select_option('fabric')
+    f.locator('#mat-add').click()
+    assert '1 patch ·' in f.locator('#mat-summary').inner_text()
+    f.locator('#mat-add').click()
+    assert 'overlaps' in f.locator('#mat-status').inner_text()
+    f.locator('#mat-undo').click()
+    f.locator('#mat-type').select_option('repeat')
+    f.locator('#mat-capture').click()
+    f.locator('#mat-add').click()
+    assert 'identical' in f.locator('#mat-status').inner_text()
+    f.locator('#mat-discard').click()
+    f.locator('#mat-name').select_option('upholstery')
+    assert '10 patches' in f.locator('#mat-summary').inner_text()
     f.locator('#noise-coverage').select_option('.95')
     f.locator('#noise-threshold').fill('7.5')
     f.locator('#noise-threshold').press('Tab')

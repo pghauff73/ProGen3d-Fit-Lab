@@ -1,5 +1,7 @@
 # ProGen3D Fit Lab
 
+Fit Lab 0.8 adds progressive path tracing, measured HDR calibration and material-specific RGB noise models. Open the [guide](docs/pixel-field/reference.md) and [two-page experiment report](docs/pixel-field/reference.pdf).
+
 Fit Lab 0.7 adds a local noise predictor with held-out probability checks and a WebGL 2 studio for fitted chairs. Read the [study and rendering guide](docs/pixel-field/studio.md) or the [two-page results](docs/pixel-field/noise-study.pdf).
 
 ## Pixel Field and automatic chair fitting

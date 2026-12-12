@@ -286,3 +286,12 @@ html.embedded .segmented{flex-wrap:wrap}
 @media(max-width:760px){.noise-columns{grid-template-columns:100%}#noise-stats{grid-template-columns:repeat(2,minmax(0,1fr))}#noise-panel .analysis-header{flex-direction:column;align-items:start;padding:14px}}
 #noise-calibration{margin-top:16px}
 #noise-calibration :is(th,td){font-size:11px;padding:7px 4px;background:transparent}
+
+#mat-box{background:#fbfcfa}
+#mat-box summary{font-size:16px;margin-bottom:12px}
+#mat-box .button-group{display:flex;gap:7px;flex-wrap:wrap}
+#mat-chart{width:100%;height:auto}
+#mat-note,#mat-status{color:#954217;font-weight:600}
+#mat-box .noise-columns{padding:18px 0 0}
+#mat-box :is(th,td){padding:7px 6px;font-size:12px;background:transparent}
+#mat-box #mat-summary{color:#106657;font-weight:600}

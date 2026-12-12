@@ -11,8 +11,8 @@
     brass:['Polished brass','#e3b967',.22,1,.1,.18,0,1.55,0],
     chrome:['Brushed steel','#aec1ca',.36,1,0,.3,0,1.5,.06]
   };
-  const looks={soft:'Softboxes',sky:'Daylight',dusk:'Golden hour',dark:'Night studio'};
-  const modes={lit:'Light',finish:'Material',lens:'Camera',film:'Image'};
+  const looks={soft:'Softboxes',photo:'Studio 08 · HDR',sky:'Daylight',dusk:'Golden hour',dark:'Night studio'};
+  const modes={lit:'Light',finish:'Material',lens:'Camera',film:'Image',trace:'Trace'};
   const labelMap=Object.fromEntries(Object.entries(fabrics).map(([k,v])=>[k,v[0]]));
   function material(id){
     const [,color,rough,metal,coat,coatRough,sheen,ior,relief]=fabrics[id];
@@ -37,7 +37,9 @@
   }
   new ResizeObserver(crop).observe($('Stage'));
   function report(event){
-    if(event.error){say(event.error);return}
+    if(event.cleared){traceState={pass:0};syncTrace();return}
+    if(event.trace){Object.assign(traceState,event,{busy:event.pass<event.samples});syncTrace();return}
+    if(event.error){say(event.error);if($('TraceInfo'))$('TraceInfo').textContent=event.error;return}
     if(event.rendered){
       $('GPU').textContent=(event.hdr?'HDR · RGBA16F':'SDR fallback')+'  /  '+event.width+' × '+event.height;
       $('PNG').disabled=false;$('EXR').hidden=!event.hdr||settings.mode!=='beauty';
@@ -62,7 +64,9 @@
     const title=node('span',label);title.id='stLabel'+k;div.append(title);
     const object=group(k),key=prop(k);
     function set(value){
+      if(k==='env')removeCalibration();
       object[key]=value;
+      if(k==='env'){draw();panel();return}
       const motion=['yaw','pitch','roll','projection','distance','fov','shiftX','shiftY','zoom'].includes(k);
       if(motion)$('View').value='free';
       if(k==='projection'){settings.zoom=1;panel()}
@@ -99,6 +103,127 @@
   const heading=t=>host.append(node('h3',t));
   const help=t=>host.append(node('p',t));
   const focal=()=>'Vertical field of view · '+(12/Math.tan(settings.fov*Math.PI/360)).toFixed(1)+' mm on a 24 mm high sensor. Distances use chair height as one unit.';
+  let traceState={pass:0},traceOptions;
+  function syncTrace(){
+    const t=traceState;
+    const label=t.pass?t.width+' × '+t.height+' · '+t.pass+' / '+t.samples+' spp':
+      t.busy?'Tracing first sample…':'';
+    $('TraceBadge').hidden=!label;
+    $('TraceBadge').textContent=label?(t.split===0?'Raster':t.split<100?'Path | Raster':'Path')+'  ·  '+label:'';
+    if(!$('TraceStart'))return;
+    $('TraceStart').disabled=t.busy||settings.mode!=='beauty';
+    $('TraceStop').disabled=!t.busy;
+    $('TraceReset').disabled=!t.pass&&!t.busy;
+    $('TraceWipe').disabled=!t.pass;
+    $('TraceWipe').value=t.split??100;
+    $('TraceProgress').value=t.pass||0;
+    $('TraceProgress').max=t.samples||1;
+    $('TraceInfo').textContent=settings.mode!=='beauty'?'Select PBR render above.':
+      label?label+(t.triangles?' · '+t.triangles.toLocaleString()+' triangles':''):'Ready to trace this camera.';
+  }
+  function tracePanel(){
+    heading('Path-traced reference');
+    const pick=(id,title,key,values)=>{
+      const label=node('label',title),e=node('select');e.id='st'+id;label.className='st-choice';
+      for(const [n,name] of values)e.add(new Option(name,n));
+      e.value=traceOptions[key];e.onchange=()=>traceOptions[key]=Number(e.value);
+      label.append(e);host.append(label);
+    };
+    pick('TraceSize','Long edge','size',[128,256,384,512,768].map(n=>[n,n+' px']));
+    pick('TraceSamples','Samples / pixel','samples',[1,4,8,16,32,64,128].map(n=>[n,n]));
+    pick('TraceBounces','Indirect bounces','bounces',[[0,'Direct only'],[1,'1'],[2,'2'],[3,'3'],[5,'5']]);
+    pick('TraceSoft','Key half-angle','softness',[0,.27,2,5,10,20].map(n=>[n,n+'°']));
+    const wrap=node('div');wrap.className='st-actions';
+    const button=(name,id,run)=>{
+      const b=node('button',name);b.id='stTrace'+id;b.onclick=run;wrap.append(b);
+    };
+    button('Start trace','Start',()=>{
+      try{
+        viewer.traceReference(traceOptions);
+        traceState={...traceOptions,busy:true,pass:0,split:100};syncTrace();
+      }catch(e){say(e.message);$('TraceInfo').textContent=e.message}
+    });
+    button('Stop','Stop',()=>{viewer.stopTrace();traceState.busy=false;syncTrace()});
+    button('Clear','Reset',()=>{viewer.resetTrace();traceState={pass:0};syncTrace()});
+    const progress=node('progress');progress.id='stTraceProgress';
+    const status=node('p');status.id='stTraceInfo';status.role='status';
+    const wipe=node('input');wipe.id='stTraceWipe';wipe.type='range';wipe.min=0;wipe.max=100;
+    wipe.setAttribute('aria-label','Path-traced fraction of image');
+    wipe.oninput=()=>{traceState.split=Number(wipe.value);viewer.compare(traceState.split/100);syncTrace()};
+    host.append(wrap,progress,status);
+    heading('Compare');host.append(wipe);
+    help('Drag left for the raster image and right for the path trace. Stop keeps the last complete sample. Changing the scene clears the reference.');
+    help('The CPU reference follows diffuse and glossy bounces on the fitted geometry. It uses the base finish without procedural bump, locked photo decals or screen effects. More samples reduce grain.');
+    help('PNG includes the current comparison. EXR saves the whole linear trace whenever it is visible.');
+    syncTrace();
+  }
+  function probePanel(){
+    const p=viewer.probe(),cal=settings.calibration;
+    const box=node('details');box.id='stProbe';box.open=Boolean(cal)||settings.env==='photo';
+    box.append(node('summary','Calibrate HDR lighting'));
+    const num=v=>Number(v.toPrecision(4));
+    const measure=node('p');measure.id='stMeasure';
+    measure.textContent='Horizontal integral '+num(p.illuminance)+' · peak '+num(p.maximum)+
+      ' · source bearing '+num(p.azimuth)+'°, elevation '+num(p.elevation)+'°.';
+    box.append(measure);
+    if(settings.env==='photo')box.append(node('p','Studio Small 08 · Sergej Majboroda / Poly Haven · CC0'));
+    const input=(id,title,min,max,value,parent=box)=>{
+      const line=node('label',title),n=node('input');
+      Object.assign(n,{type:'number',id:'st'+id,min,max,step:'any',placeholder:'Optional',value:value??''});
+      line.append(n);parent.append(line);return n;
+    };
+    const meter=input('Lux','Horizontal lux',1,200000,cal?.lux);
+    const heading=input('Bearing','Peak bearing °',-180,180,cal?.heading);
+    const sphere=node('details');box.append(sphere);
+    sphere.append(node('summary','Direction from a chrome sphere'),
+      node('p','Use a distant, level camera. Measure the highlight from the ball centre in radii. Right and down are positive. Camera bearing runs from +Z toward +X.'));
+    let measured=cal?.sphere;
+    const hx=input('SphereX','Horizontal',-1,1,measured?.x,sphere);
+    const hy=input('SphereY','Vertical',-1,1,measured?.y,sphere);
+    const cam=input('SphereView','Camera °',-180,180,measured?.bearing??0,sphere);
+    const use=node('button','Use highlight'),check=node('p');
+    use.id='stUseHighlight';check.id='stElevation';
+    sphere.append(use,check);
+    const reportHighlight=()=>{
+      check.textContent=measured?'Elevation '+num(measured.elevation)+'° · '+num(Math.abs(measured.elevation-p.elevation))+'° from HDR peak. Only the bearing will rotate.':'';
+    };
+    reportHighlight();
+    for(const field of [hx,hy,cam,heading])field.oninput=()=>{measured=null;reportHighlight()};
+    use.onclick=()=>{
+      try{
+        measured=viewer.sphereDirection(hx.valueAsNumber,hy.valueAsNumber,cam.valueAsNumber);
+        heading.value=measured.azimuth;reportHighlight();
+      }catch(e){check.textContent=e.message}
+    };
+    box.append(node('p','Neutral card · enter all three sRGB levels or leave blank.'));
+    const fields=['Red','Green','Blue'].map((s,i)=>input('Card'+i,s,5,250,cal?.card?.[i]));
+    const run=node('button','Calibrate'),undo=node('button','Undo');
+    run.id='stCalibrate';undo.id='stUncalibrate';undo.disabled=!cal;
+    const status=node('p');status.id='stCalStatus';status.role='status';
+    const actions=node('div');actions.className='st-actions';actions.append(run,undo);
+    box.append(actions,status);
+    status.textContent=cal?(cal.lux===null?'Relative calibration':cal.lux+' lx reference')+
+      ' · '+num(cal.ev)+' EV · RGB gains '+cal.gains.map(num).join(' / '):
+      'A blank meter sets a relative grey reference. Calibration isolates the environment and resets exposure. Use Undo to restore your lights.';
+    run.onclick=()=>{
+      try{
+        for(const n of [meter,heading,...fields])if(!n.reportValidity())return;
+        const read=n=>n.value===''?null:n.valueAsNumber;
+        const result=viewer.calibrate({lux:read(meter),heading:read(heading),rotation:settings.envAngle,
+          card:fields.some(n=>n.value!=='')?fields.map(read):null});
+        const before=cal?.before||Object.fromEntries(['ibl','key','panel','rim','fill','ev','envAngle'].map(k=>[k,settings[k]]));
+        settings.calibration={...result,before,sphere:measured};
+        Object.assign(settings,{ibl:1,key:0,panel:0,rim:0,fill:0,ev:result.ev,envAngle:result.angle});
+        draw();panel();$('Probe').open=true;
+      }catch(e){status.textContent=e.message}
+    };
+    undo.onclick=()=>{removeCalibration();draw();panel();$('Probe').open=true};
+    host.append(box);
+  }
+  function removeCalibration(){
+    if(settings.calibration)Object.assign(settings,settings.calibration.before);
+    delete settings.calibration;
+  }
   function panel(){
     host.replaceChildren();
     for(const e of $('Tabs').children)e.setAttribute('aria-pressed',String(e.dataset.tab===tab));
@@ -109,7 +234,7 @@
         range('ibl','Intensity',0,3,.05);range('envAngle','Rotation °',-180,180,1);
         check('sky','Show panorama');range('blur','Backdrop blur',0,1,.05);
         const pick=node('button','Load .hdr panorama');pick.id='stHDR';pick.onclick=pickHDR;host.append(pick);
-        help('2:1 Radiance HDR · up to 2048 × 1024 and 8 MB.');
+        help('2:1 Radiance HDR · up to 2048 × 1024 and 8 MB.');probePanel();
       }else help('This device uses SDR with direct lights. Floating-point cubemaps are unavailable.');
       heading('Key light');
       color('keyColor','Colour');range('key','Power',0,10,.05);
@@ -147,10 +272,10 @@
       heading('Depth of field');
       range('focus','Focus distance',.1,12,.01);range('aperture','Defocus',0,38,.1);
       help('Use the depth view to place the focus plane. Mid-grey marks the selected distance.');
-    }else{
+    }else if(tab==='trace'){tracePanel()}else{
       heading('Tone & exposure');
       choice('tone','Tone map',{aces:'ACES filmic',agx:'AgX',neutral:'Neutral',reinhard:'Reinhard',linear:'Linear'});
-      range('ev','Exposure EV',-4,4,.05);range('glow','Highlight glow',0,1);
+      range('ev','Exposure EV',-12,12,.05);range('glow','Highlight glow',0,1);
       range('ao','Contact shading',0,2,.02);range('vignette','Vignette',0,.8,.01);
       choice('quality','Pixel budget',{auto:'Auto · 1.3 MP',high:'High · 3.5 MP'});
       help('Depth-based shading and defocus approximate lens and light effects in screen space. PNG exports the current render without guides or reference photos.');
@@ -182,7 +307,7 @@
     $('Photo').hidden=!v;
     if(v)$('Photo').src=v.photo;else $('Photo').removeAttribute('src');
     $('Mix').value=0;mix();
-    panel();crop();draw(true);
+    crop();draw(true);panel();
   }
   function mix(){
     $('Percent').value=$('Mix').value+'%';
@@ -190,7 +315,7 @@
   }
   function imported(bytes){
     if(!viewer)return;
-    try{viewer.loadHDR(bytes);settings.env='custom';external=true;panel();draw();say('Local HDR loaded.')}
+    try{viewer.loadHDR(bytes);removeCalibration();settings.env='custom';external=true;draw();panel();say('Local HDR loaded.')}
     catch(err){say(err.message||'Unable to decode this panorama.')}
   }
   window.FitLabStudioHDR=data=>{
@@ -219,6 +344,8 @@
   }
   function studio(data,camera=null){
     if(dialog.open)return;
+    traceState={pass:0};traceOptions={size:256,samples:8,bounces:2,softness:5};
+    $('TraceBadge').hidden=true;
     model=data;serial++;settings=defaults();tab='lit';part='cloth';external=false;
     $('View').replaceChildren(new Option('Studio camera','free'),new Option('Front','front'),new Option('Side','side'),new Option('Rear','rear'),
       ...model.views.map((v,i)=>new Option((i+1)+' · '+v.label,i)));
@@ -240,7 +367,7 @@
   }
   $('View').onchange=e=>{if(viewer)view(e.target.value)};
   $('Reset').onclick=()=>{if(viewer)view(selection)};
-  $('Mode').onchange=e=>{settings.mode=e.target.value;draw()};
+  $('Mode').onchange=e=>{settings.mode=e.target.value;draw();syncTrace()};
   $('Mix').oninput=mix;$('Thirds').onchange=e=>$('Guides').hidden=!e.target.checked;
   $('Clear').onclick=()=>{settings=defaults();$('Mode').value=settings.mode;if(viewer)view('free')};
   $('Save').onclick=()=>{
@@ -253,10 +380,13 @@
       const saved=JSON.parse(localStorage.getItem(storageKey));
       if(!saved){say('Save a look first.');return}
       if(saved.settings.env==='custom'&&!external){say('Load the original HDR panorama before recalling this look.');return}
-      view('free');settings=saved.settings;aspect=saved.aspect;crop();$('Mode').value=settings.mode;panel();draw(true);say('Saved look restored.');
+      if(saved.settings.env==='custom'&&saved.settings.calibration&&saved.settings.calibration.source!==viewer.customId()){
+        say('Select the same HDR file used for this calibration.');return;
+      }
+      view('free');settings=saved.settings;aspect=saved.aspect;crop();$('Mode').value=settings.mode;draw(true);panel();say('Saved look restored.');
     }catch{say('The saved look could not be restored.')}
   };
-  $('JSON').onclick=()=>download('fitlab-studio.json',JSON.stringify({version:'studio/1',settings,aspect,reference:selection},null,2));
+  $('JSON').onclick=()=>download('fitlab-studio.json',JSON.stringify({version:'studio/1',settings,aspect,reference:selection,trace:traceState.pass?traceState:traceOptions},null,2));
   $('PNG').onclick=()=>{try{download('fitlab-render.png',viewer.snapshot(),true)}catch(err){say(err.message)}};
   $('EXR').onclick=async()=>{
     const ticket=serial;

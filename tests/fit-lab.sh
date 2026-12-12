@@ -7,7 +7,11 @@ trap 'rm -rf "$temp"' EXIT
 export CHROMIUM="${CHROMIUM:-$(python3 -c 'from playwright.sync_api import sync_playwright
 with sync_playwright() as p: print(p.chromium.executable_path)')}"
 export FITLAB_CHROMIUM="$CHROMIUM" CURVE_OUTPUT="$temp/chair.p3d" CLOCK_OUTPUT="$temp/time.p3d"
-node --test pixel-field/ridge.test.mjs pixel-field/tests/*.test.mjs
+node --test pixel-field/ridge.test.mjs pixel-field/tests/*.test.mjs android/tests/lighting.test.mjs
+node pixel-field/study-material.mjs > "$temp/material.csv"
+cmp "$temp/material.csv" docs/pixel-field/material-study.csv
+node pixel-field/study-material.mjs --module > "$temp/profiles.js"
+cmp "$temp/profiles.js" pixel-field/chair-profiles.js
 node pixel-field/study-noise.mjs > "$temp/study.csv"
 cmp "$temp/study.csv" docs/pixel-field/noise-study.csv
 node android/tests/field-records.test.mjs
@@ -22,7 +26,7 @@ c++ -std=c++17 screen-array/tests/curve-visibility.cpp -o "$temp/visibility"
 )
 python3 android/workspace/assemble.py --sync
 git diff --exit-code -- android/workspace/lab-assets.js android/app/src/main/assets/workspace.html screen-array/examples/automatic-chair
-for test in field photo curves examples pixel-workspace studio; do
+for test in field photo curves examples pixel-workspace studio reference; do
     python3 "android/tests/$test-browser.py"
 done
 for test in android/tests/java/test-*.sh; do bash "$test"; done

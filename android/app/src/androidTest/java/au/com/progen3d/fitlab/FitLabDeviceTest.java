@@ -84,6 +84,7 @@ public final class FitLabDeviceTest {
         awaitCondition(frame+"?.getElementById('noise-status')?.textContent.includes('361 test pixels')",
                 "Calibration and test pixels unavailable");
         assertEquals(Boolean.TRUE, evaluate(frame+".getElementById('noise-stats').textContent.includes('2.48')"));
+        assertEquals(Boolean.TRUE, evaluate(frame+".getElementById('mat-name').options.length>=8"));
         assertEquals(Boolean.TRUE, evaluate("FitLabCloseField()"));
     }
 
@@ -95,6 +96,12 @@ public final class FitLabDeviceTest {
         awaitCondition("!document.getElementById('stPNG').disabled", "Studio could not render");
         evaluate("document.getElementById('stTablens').click(); true");
         assertEquals(Boolean.TRUE, evaluate("document.getElementById('stNumberfov').valueAsNumber>0"));
+        evaluate("document.getElementById('stTabtrace').click(); true");
+        evaluate("document.getElementById('stTraceSamples').value='1'; "
+                + "document.getElementById('stTraceSamples').dispatchEvent(new Event('change')); "
+                + "document.getElementById('stTraceStart').click(); true");
+        awaitCondition("document.getElementById('stTraceInfo').textContent.includes('1 / 1 spp')",
+                "The CPU reference did not finish");
         assertEquals(Boolean.TRUE, evaluate("FitLabCloseStudio()"));
     }
 

@@ -15,6 +15,8 @@ includes = re.compile(r"/\* @include ([a-zA-Z0-9_-]+\.(?:js|css)) \*/")
 def assets():
     field = runpy.run_path(str(project.parent/'pixel-field/build.py'))['html']
     data = {'field':field.replace('<html lang="en">','<html class="embedded" lang="en">')}
+    panorama = project / 'tools/viewer-vendor/studio_small_08_1k.hdr'
+    data['probe'] = base64.b64encode(panorama.read_bytes()).decode('ascii')
     engine = project.parent / 'screen-array'
     for key, folder in [('clock','orange-clock'), ('table','pedestal-table')]:
         viewer = (engine / 'examples' / folder / (key+'.html')).read_text(encoding='utf8')
