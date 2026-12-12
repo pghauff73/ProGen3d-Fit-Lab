@@ -453,14 +453,31 @@ export class SurfaceViewer {
   attachControls() {
     const c = this.canvas;
     let drag = null;
+    const touches = new Map();
     c.addEventListener('contextmenu', (event) => event.preventDefault());
     c.addEventListener('pointerdown', (event) => {
+      if (event.pointerType==='touch') {
+        touches.set(event.pointerId,[event.clientX,event.clientY]);
+        c.setPointerCapture(event.pointerId);
+        if (touches.size > 1) return;
+      }
       if (drag || (event.button !== 0 && event.button !== 2)) return;
       drag = { id: event.pointerId, pan: event.button === 2 || event.shiftKey, x: event.clientX, y: event.clientY };
       c.focus({ preventScroll: true });
       c.setPointerCapture(event.pointerId);
     });
     c.addEventListener('pointermove', (event) => {
+      if (touches.has(event.pointerId)) {
+        const prev = touches.get(event.pointerId);
+        touches.set(event.pointerId,[event.clientX,event.clientY]);
+        if (touches.size > 1) {
+          const other = [...touches].find(([id])=>id!==event.pointerId)[1];
+          const d = Math.hypot(prev[0]-other[0],prev[1]-other[1]);
+          const now = Math.hypot(event.clientX-other[0],event.clientY-other[1]);
+          if (d>0 && now>0) this.distance = Math.max(.85,Math.min(16,this.distance*d/now));
+          drag = {id:event.pointerId,pan:true,x:(prev[0]+event.clientX)/2,y:(prev[1]+event.clientY)/2};
+        }
+      }
       if (!drag || drag.id !== event.pointerId) return;
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
@@ -478,7 +495,13 @@ export class SurfaceViewer {
       }
       this.requestDraw();
     });
-    const release = (event) => { if (drag?.id === event.pointerId) drag = null; };
+    const release = (event) => {
+      if (drag?.id === event.pointerId) drag = null;
+      if (touches.delete(event.pointerId) && touches.size===1) {
+        const [[id,[x,y]]] = touches;
+        drag = {id,x,y,pan:false};
+      }
+    };
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(name, release);
     c.addEventListener('wheel', (event) => {
       event.preventDefault();

@@ -58,10 +58,11 @@ html = replace_once(html, '<link rel="stylesheet" href="./style.css">', '<style>
 html = replace_once(html, '<script type="module" src="./app.js"></script>\n', '')
 html = replace_once(html, '<a class="brand" href="./"', '<a class="brand" href="#"')
 html = replace_once(html, '</body>', '<script>\n' + script + '</script>\n</body>')
-(workspace / 'Pixel-Field-for-Microsoft-Edge.html').write_text(html)
-files = ('index.html','style.css','app.js','distance.js','curvature.js','viewer.js','build.py','ridge.test.mjs','ridge.js','bottom.js','alpine-lake.jpg','winthrop.webp')
-with ZipFile(workspace/'pixel-field-source.zip','w',ZIP_DEFLATED) as z:
-    for name in files:
-        z.write(source/name,'pixel-field/'+name)
-with ZipFile(workspace/'pixel-field-source.zip') as z:
-    assert z.testzip() is None
+if __name__ == '__main__':
+    (workspace / 'Pixel-Field-for-Microsoft-Edge.html').write_text(html)
+    files = ('index.html','style.css','app.js','distance.js','curvature.js','viewer.js','build.py','ridge.test.mjs','ridge.js','bottom.js','alpine-lake.jpg','winthrop.webp')
+    with ZipFile(workspace/'pixel-field-source.zip','w',ZIP_DEFLATED) as z:
+        for name in files:
+            z.write(source/name,'pixel-field/'+name)
+    with ZipFile(workspace/'pixel-field-source.zip') as z:
+        assert z.testzip() is None

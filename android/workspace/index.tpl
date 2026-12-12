@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111719"><meta name="color-scheme" content="dark"><title>ProGen3D Fit Lab · Live workspace</title>
-<style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style><style>/* @include flow.css */</style></head><body>
+<style>/* @include field.css */</style><style>/* @include base.css */</style><style>/* @include panels.css */</style><style>/* @include paper.css */</style><style>/* @include patch.css */</style><style>/* @include project.css */</style><style>/* @include flow.css */</style></head><body>
 <header class="brandbar"><div class="brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="m16 2 12 7v14l-12 7-12-7V9zM4 9l12 7 12-7M16 16v14M10 5.5l12 7"/></svg></div><h1>ProGen3D <strong>Fit Lab</strong></h1><span class="headerfile">Chair.p3d</span><span class="status" id="status"><i></i><span>Ready</span></span></header>
 <button id="projectReturn" hidden aria-label="Return to Fit Lab projects">Projects</button>
 <main id="workspace" aria-label="Floating panel workspace"></main>
@@ -81,6 +81,7 @@
    <div class="project-actions">
     <button id="projectNew" class="project-primary">New chair project</button>
     <button id="projectSample">Open sample</button>
+    <button id="fieldHome">Pixel Field · Chair seam</button>
     <button id="flowHome" hidden>Inspect connected pixels</button>
     <button id="legStudyHome" hidden>Match bundled chair legs</button>
    </div>
@@ -98,7 +99,7 @@
     </div>
     <label class="project-field">Project name <input id="projectName" type="text" maxlength="70"></label>
     <div id="projectGallery" class="project-gallery"></div>
-    <div class="project-actions"><button id="projectReview" class="project-primary">Review views</button></div>
+    <div class="project-actions"><button id="fieldGallery">Pixel Field</button><button id="projectReview" class="project-primary">Review views</button></div>
    </div>
    <div id="projectWork" class="project-page project-work" hidden>
     <div class="project-tools" id="projectViewTools">
@@ -181,7 +182,7 @@
       <button data-mark="anchors">Patch landmarks</button><button data-mark="patchOutline">Patch outline</button>
       <button data-mark="patchOcclusion">Patch exclusion</button><button id="projectPatchUndo">Undo point</button>
      </div>
-     <div class="project-actions"><button id="flowPatch" hidden>Inspect original pixels</button><button id="projectPatchCompare" class="project-primary">Compare patches</button><button id="projectTextureOpen">Texture</button></div>
+     <div class="project-actions"><button id="fieldPatch">Pixel Field</button><button id="flowPatch" hidden>Inspect original pixels</button><button id="projectPatchCompare" class="project-primary">Compare patches</button><button id="projectTextureOpen">Texture</button></div>
      <div id="projectPatchEvidence" hidden>
       <div class="project-patch-crops">
        <figure><canvas id="projectPatchReferenceImage" width="48" height="48"></canvas><figcaption>Reference</figcaption></figure>
@@ -251,6 +252,18 @@
  <p id="projectStatus" class="project-status" role="status" hidden></p>
 </section>
 
+<dialog class="lab-window" id="fieldDialog" aria-labelledby="fieldTitle">
+  <div class="lab-bar"><strong id="fieldTitle">Pixel Field</strong><button id="fieldClose">Close</button></div>
+  <div class="lab-line" id="fieldActions">
+    <select id="fieldPick" aria-label="Source photo"></select>
+    <button id="fieldSave" class="lab-primary">Save trace</button>
+    <button id="fieldExport">Export JSON</button>
+    <button id="fieldImport">Restore JSON</button>
+    <input type="file" accept=".json" id="fieldFile" hidden>
+  </div>
+  <div id="fieldStatus" role="status"></div><div id="fieldContent"></div>
+</dialog>
+<script>/* @include lab-assets.js */</script>
 <script id="projectWorkerSource" type="text/plain">/* @include chair-model.js */
 self.onmessage = ({data}) => {
   try {
@@ -270,4 +283,5 @@ self.onmessage = ({data}) => {
 <script>/* @include project-ui.js */</script>
 <script>/* @include leg-study.js */</script>
 <script>/* @include flow-ui.js */</script>
+<script>/* @include field-ui.js */</script>
 </body></html>

@@ -45,9 +45,10 @@ import java.util.regex.Pattern;
 public final class FitLabActivity extends Activity {
     private static final String LOCAL_ORIGIN = "https://fitlab.invalid/";
     private static final int SAVE_DOCUMENT = 73;
+    private static final int PICK_FIELDS = 75;
     private static final int PICK_PATCH_PHOTOS = 74;
     private static final Pattern EXPORT_NAME =
-            Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._ -]*\\.(?:json|p3d|obj|mtl|png|zip)");
+            Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._ -]*\\.(?:json|p3d|obj|mtl|png|zip|csv)");
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private WebView web;
     private volatile LocalExports activeExports;
@@ -315,10 +316,24 @@ public final class FitLabActivity extends Activity {
 
     public final class LocalExports {
         @JavascriptInterface
+        public void pickFields() {
+            runOnUiThread(() -> {
+                if (this != activeExports || isFinishing()) return;
+                Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                open.addCategory(Intent.CATEGORY_OPENABLE);
+                open.setType("application/json");
+                try { startActivityForResult(open, PICK_FIELDS); }
+                catch (ActivityNotFoundException ex) {
+                    Toast.makeText(FitLabActivity.this, "File picker unavailable", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
         public boolean saveText(String name, String text) {
             if (text == null || text.length() > 8_000_000) return false;
             if (name == null || !(name.endsWith(".json") || name.endsWith(".obj")
-                    || name.endsWith(".mtl") || name.endsWith(".p3d"))) return false;
+                    || name.endsWith(".csv") || name.endsWith(".mtl") || name.endsWith(".p3d"))) return false;
             return stage(name, text.getBytes(StandardCharsets.UTF_8));
         }
 
@@ -383,6 +398,29 @@ public final class FitLabActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == PICK_PATCH_PHOTOS && activePatchPhotos != null) {
             activePatchPhotos.picked(result, data);
+            return;
+        }
+        if (request == PICK_FIELDS && result == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            WebView target = web;
+            writer.execute(() -> {
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    if (in == null) throw new IOException();
+                    byte[] block = new byte[16384];
+                    for (int n; (n = in.read(block)) != -1;) {
+                        if (out.size() + n > 8_000_000) throw new IOException();
+                        out.write(block, 0, n);
+                    }
+                    String quoted = JSONObject.quote(out.toString("UTF-8"));
+                    runOnUiThread(() -> {
+                        if (target != null && target == web)
+                            target.evaluateJavascript("window.FitLabRestoreFields?.(" + quoted + ")", null);
+                    });
+                } catch (IOException | SecurityException ex) {
+                    runOnUiThread(() -> Toast.makeText(this, "Choose readable JSON up to 8 MB", Toast.LENGTH_LONG).show());
+                }
+            });
             return;
         }
         if (request != SAVE_DOCUMENT) return;

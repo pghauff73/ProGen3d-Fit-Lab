@@ -136,7 +136,7 @@
     const p=session.project;
     $('projectName').value=p.name;
     $('projectAdd').disabled=p.views.length>=8||Boolean(openImport);
-    $('projectReview').disabled=!p.views.length;
+    $('fieldGallery').disabled=$('projectReview').disabled=!p.views.length;
     const cards=$('projectGallery');
     cards.replaceChildren();
     for(const [index,view] of p.views.entries()){
@@ -1550,6 +1550,7 @@
     }
   };
   window.FitLabProjectBack=()=>{
+    if(window.FitLabCloseField?.() || window.FitLabCloseCurves?.())return true;
     if(window.FitLabFlowClose?.())return true;
     if(app.hidden){$('projectReturn').click();return true;}
     for(const id of ['projectTextureDialog','projectExportDialog'])if($(id).open){$(id).close();return true;}
