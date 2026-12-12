@@ -9,7 +9,7 @@ with sync_playwright() as p: print(p.chromium.executable_path)')}"
 mkdir -p "$temp/base"
 export BASE_CHAIR_OUTPUT="$temp/base/chair.p3d"
 export FITLAB_CHROMIUM="$CHROMIUM" CURVE_OUTPUT="$temp/chair.p3d" CLOCK_OUTPUT="$temp/time.p3d" OBJECT_OUTPUT="$temp/object.p3d"
-node --test pixel-field/ridge.test.mjs pixel-field/tests/*.test.mjs android/tests/lighting.test.mjs android/tests/production.test.mjs android/tests/object.test.mjs android/tests/evidence.test.mjs
+node --test pixel-field/ridge.test.mjs pixel-field/tests/*.test.mjs android/tests/lighting.test.mjs android/tests/production.test.mjs android/tests/object.test.mjs android/tests/evidence.test.mjs android/tests/dimensions.test.mjs
 node pixel-field/study-material.mjs > "$temp/material.csv"
 cmp "$temp/material.csv" docs/pixel-field/material-study.csv
 node pixel-field/study-material.mjs --module > "$temp/profiles.js"
@@ -19,6 +19,7 @@ cmp "$temp/study.csv" docs/pixel-field/noise-study.csv
 node android/tests/field-records.test.mjs
 node android/tests/pixel-neighbors.test.mjs
 node screen-array/tests/curve-check.mjs
+node screen-array/tests/consensus.mjs
 c++ -std=c++17 screen-array/tests/curve-visibility.cpp -o "$temp/visibility"
 "$temp/visibility"
 (
@@ -29,7 +30,7 @@ c++ -std=c++17 screen-array/tests/curve-visibility.cpp -o "$temp/visibility"
 python3 android/workspace/assemble.py --sync
 git diff --exit-code -- android/workspace/lab-assets.js android/app/src/main/assets/workspace.html screen-array/examples/automatic-chair
 python3 pixel-field/build.py
-for test in activation field photo curves examples pixel-workspace studio reference production assistant object evidence; do
+for test in activation field photo curves examples pixel-workspace studio reference production assistant object evidence foreground; do
     python3 "android/tests/$test-browser.py"
 done
 for test in android/tests/java/test-*.sh; do bash "$test"; done

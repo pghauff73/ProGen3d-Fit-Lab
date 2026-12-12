@@ -58,6 +58,15 @@ with sync_playwright() as pw:
     vertices=[list(map(float,l.split()[1:])) for l in download('objectOBJ').splitlines() if l.startswith('v ')]
     assert max(v[1] for v in vertices)==.5
     assert 'metres' in download('objectP3D')
+    p.click('#solidMeasures summary')
+    for width,state in [(410,'review'),(300,'pass')]:
+        field=p.locator('#solidMeasures [data-measure="width"]')
+        field.fill(str(width))
+        field.press('Tab')
+        d=json.loads(download('objectReport'))['dimensions']
+        assert d['status']==state and d['count']==1,d
+        if state=='pass':shot('lengths','#solidMeasures')
+    p.click('#solidMeasures summary')
     p.click('#solidEdit')
     p.wait_for_function('document.querySelector("#draftScore").textContent.includes("Edited projection")')
     p.fill('#solidText','invalid')

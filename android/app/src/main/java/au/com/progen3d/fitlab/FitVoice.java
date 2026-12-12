@@ -2,6 +2,7 @@ package au.com.progen3d.fitlab;
 
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
+import android.speech.tts.UtteranceProgressListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
@@ -11,6 +12,14 @@ final class FitVoice {
     private TextToSpeech engine;
     private boolean closed, ready;
     private String pending;
+    private volatile String status = "untested";
+    private String current;
+    private int sequence;
+    String state() { return status; }
+
+    private void update(String id, String value) {
+        web.post(() -> { if (!closed && id.equals(current)) status = value; });
+    }
     FitVoice(WebView web) { this.web = web; }
 
     @JavascriptInterface public void speak(String text) {
@@ -18,6 +27,8 @@ final class FitVoice {
         web.post(() -> {
             if (closed) return;
             pending = text;
+            current = "fit-" + ++sequence;
+            status = text.isEmpty() ? "stopped" : "requested";
             if (text.isEmpty()) {
                 if (engine != null) engine.stop();
             } else if (engine == null) {
@@ -34,6 +45,12 @@ final class FitVoice {
                 if (!voice.isNetworkConnectionRequired() && "en".equals(voice.getLocale().getLanguage())
                         && !voice.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
                         && engine.setVoice(voice) == TextToSpeech.SUCCESS) {
+                    engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                        @Override public void onStart(String id) { update(id, "speaking"); }
+                        @Override public void onDone(String id) { update(id, "completed"); }
+                        @Override public void onError(String id) { update(id, "error"); }
+                        @Override public void onStop(String id, boolean interrupted) { update(id, "stopped"); }
+                    });
                     ready = true;
                     play();
                     return;
@@ -44,10 +61,11 @@ final class FitVoice {
     }
 
     private void play() {
-        if (!pending.isEmpty() && engine.speak(pending, TextToSpeech.QUEUE_FLUSH, null, "fit") == TextToSpeech.ERROR) unavailable();
+        if (!pending.isEmpty() && engine.speak(pending, TextToSpeech.QUEUE_FLUSH, null, current) == TextToSpeech.ERROR) unavailable();
     }
 
     private void unavailable() {
+        status = "unavailable";
         if (engine != null) engine.shutdown();
         ready = false;
         engine = null;

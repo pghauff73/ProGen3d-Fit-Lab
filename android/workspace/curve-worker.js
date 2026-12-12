@@ -16,9 +16,9 @@ function annotate(views,paths){
     return {...v,projected:Object.fromEntries(keys.map(k=>[k,projectCurve(paths[k],project,50)]))};
   });
 }
-function study(data,locked){
+function study(data,locked,robust){
   const {paths,views,wire,grammar}=data;
-  const fit=assess(paths,views,locked);
+  const fit=assess(paths,views,locked,robust);
   return {...fit,original:paths,views:annotate(views,paths),adjusted:annotate(views,fit.paths).map(v=>v.projected),
     grammar,after:exportCurves(grammar,fit.paths),wire,wireAfter:exportCurves(wire,fit.paths),kind:'study',units:'nominal front width'};
 }
@@ -68,8 +68,8 @@ async function projectFit(input){
     measured.push(m);
   }
   postMessage({progress:'Solving shared 3D controls'});
-  const fit=assess(paths,measured,locked);
-  if(!fit.changed.length)throw Error('Insufficient shared edges. Adjust the cameras, add another Fit view or trace the chair outline.');
+  const fit=assess(paths,measured,locked,input.robust);
+  if(!fit.changed.length&&!input.robust)throw Error('Insufficient shared edges. Adjust the cameras, add another Fit view or trace the chair outline.');
   const grammar=Chair.grammar(params,scale);
   const after=writeChair(grammar,fit.paths,fit.changed,.001*scale);
   return {...fit,original:paths,views:annotate(measured,paths),adjusted:annotate(measured,fit.paths).map(v=>v.projected),
@@ -77,6 +77,6 @@ async function projectFit(input){
 }
 onmessage=async({data})=>{
   if('owners' in data){resolveOwner?.(data.owners);return}
-  try{postMessage({result:data.study?study(data.study,data.locked):await projectFit(data)})}
+  try{postMessage({result:data.study?study(data.study,data.locked,data.robust):await projectFit(data)})}
   catch(e){postMessage({error:e.message})}
 };

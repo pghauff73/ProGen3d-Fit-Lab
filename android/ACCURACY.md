@@ -1,5 +1,7 @@
 # Fit Lab 1.3 · Accuracy and verification
 
+For the latest comparison, see [Fit Lab 1.4 field tests](FIELD-TESTS.md).
+
 The largest gains came from correcting the subject and allowing the camera to point slightly away from the chair centre. A model can fit a selected patch very well while losing much of the object. Use the overlay and a photograph reserved for checking before approving a revision.
 
 ## Four views of the dining chair

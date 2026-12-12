@@ -33,7 +33,7 @@
   }
   function busy(on){
     $('objectStop').hidden=!on;$('objectRun').hidden=on;
-    for(const id of ['objectAdd','objectCapture','objectType','objectDepth','projectAuto','projectName'])$(id).disabled=on;
+    for(const id of ['objectAdd','objectCapture','objectType','objectDepth','projectAuto','selectionMethod','projectName'])$(id).disabled=on;
     $('projectGallery').inert=on;
     $('referenceOptions').inert=on;
     $('changeRoute').disabled=$('addCheck').disabled=on;
@@ -44,7 +44,7 @@
     viewer?.dispose();viewer=null;
   }
   function leave(){
-    if(active){active.cancelled=true;active=null}
+    if(active){active.cancelled=true;active=null;FitForeground.close()}
     busy(false);dispose();
   }
   const outline=v=>inspectSubject(v,'trace');
@@ -74,6 +74,7 @@
     const r=p.solid;
     $('objectResult').hidden=false;
     card(p,r);
+    FitDimensions.mount('solidMeasures',p,r,false,()=>card(p,r));
     $('objectTitle').textContent=fit.labels[r.method];
     $('objectScore').textContent=r.uncertain?.length?'Verify outline':pct(r.mean)+' overlap';
     $('objectWarnings').replaceChildren();
@@ -93,6 +94,7 @@
     for(const row of r.attempts)$('objectMethods').append(text('p',fit.labels[row.method]+' · '+row.count+' levels · '+(row.error||pct(row.mean)+' · '+row.parts+' solids')));
     $('objectMethods').append(text('p',r.calibration?'Reference corners · '+r.scores.map(s=>s.pose.rms.toFixed(2)+' px RMS').join(' / '):
       'Parallel projection with a common height. Camera angles are supplied or assumed. Hidden cavities remain unknown.'));
+    for(const [i,s] of r.scores.entries())if(s.selection)$('objectMethods').append(text('p','Photo '+(i+1)+' · '+s.selection));
     if(r.tip)$('objectMethods').append(text('p','Outline suggests trying '+fit.types[r.tip]+'. Verify the shape in another view.'));
     state(4,'Grammar ready · '+r.pieces.length+' solids · '+r.scores.length+(r.scores.length===1?' view':' views')+(r.warnings.length?' · Check warnings below.':''),r.warnings.length?'warning':'');
     try{preview(r.pieces)}catch{fail('WebGL 2 preview unavailable. Grammar and OBJ are still available.',4)}
@@ -131,23 +133,24 @@
     const el=$('evidenceCard'),s=r.evidence;
     el.replaceChildren();
     if(!s){el.append(text('p','Run again for separate check scores.'));return}
-    const lead=text('strong',r.approved?'Approved fit':s.eligible?'Ready for review':'Draft · '+s.reason);
+    const ready=FitDimensions.eligible(r);
+    const lead=text('strong',r.dimensions?.status==='review'?'Draft · Check measurements':r.approved?'Approved fit':s.eligible?'Ready for review':'Draft · '+s.reason);
     el.append(lead,text('p',r.uncertain.length?'Overlap pending foreground review.':E.rows(s)),text('p',s.camera+' · '+s.depth+' · '+s.scale));
     const worst=p.views.find(v=>v.id===s.weakestID);
     const bad=p.views.find(v=>r.uncertain.includes(v.id));
     const line=text('div','');line.className='object-row';
     if(bad)line.append(button('Check '+bad.name,()=>inspectSubject(bad)));
     if(worst)line.append(button('Inspect pixels',()=>host.pixels(worst)));
-    if(!r.approved&&s.eligible)line.append(button('Approve fit',async()=>{
+    if(!r.approved&&ready)line.append(button('Approve fit',async()=>{
       if(p!==project()||r!==p.solid||p.inputRevision!==r.revision)return;
       const solid={...r,approved:true};
-      if(await host.save({...p,solid})){p.solid=solid;card(p,solid)}
+      if(await host.save({...p,solid})){p.solid=solid;card(p,solid);FitDimensions.mount('solidMeasures',p,solid,false,()=>card(p,solid))}
     }));
     if(!bad&&!r.approved&&!s.eligible&&p.views.length<8){
       const needsSide=s.fitCount<2||s.depth!=='Multiple directions';
       line.prepend(button(needsSide?'Add fit photo':'Add check photo',needsSide?()=>$('objectAdd').click():host.addCheck));
     }
-    el.append(text('p',r.next),line);
+    el.append(text('p',r.dimensions?.status==='review'?'Verify the physical scale and check the largest error before approval.':r.next),line);
     if(r.tip==='chair'&&!p.square)el.append(button('Try chair specialist',()=>$('changeRoute').click()));
   }
   function proposal(p,r){
@@ -161,7 +164,7 @@
       (g.disagreement>.02?' · competing shapes differ by '+pct(g.disagreement)+' here.':' · adds a different viewing direction.');
   }
   async function measure(v,p){
-    const im=await host.loadImage(v.url),mask=FitSelection.mask(im,v);
+    const im=await host.loadImage(v.url),mask=await FitForeground.select(im,v,true,p.selectionMethod);
     if(!mask)throw Error('Cannot isolate '+v.name+'. Trace or retake this photo.');
     return {image:im,found:mask,...fit.measure(mask,v.angle??fit.angles[p.views.indexOf(v)],v.id),
       role:v.role,corners:v.corners,name:v.name};
@@ -244,7 +247,7 @@
       const scores=views.map(v=>{
         const row=score(pieces,v);
         draw($('objectScan'),v.image,v,row);
-        return {id:v.id,role:v.role,iou:row.iou,angle:row.angle,quality:v.found.quality,pose:v.pose,overlay:$('objectScan').toDataURL('image/png')};
+        return {id:v.id,role:v.role,iou:row.iou,angle:row.angle,quality:v.found.quality,selection:v.found.method||'Contrast / manual',pose:v.pose,overlay:$('objectScan').toDataURL('image/png')};
       });
       const evidence=E.summary(scores,uncertain,p.square,p.sizeMM,p.objectDepth);
       if(calibration)evidence.camera=(p.manualLens?'Manual ':'Estimated ')+calibration.fov.toFixed(1)+'° vertical FOV';
@@ -252,8 +255,11 @@
       if(!evidence.checkCount)warnings.push('No independent check. Reserve a separate view before approval.');
       else if(evidence.novel==null)warnings.push('The check direction repeats a fitting view.');
       await move(4,'Validating and saving the P3D object grammar…');
+      const suggestion=E.suggest(views,trials);
+      if(suggestion.disagreement>.15&&!p.square)
+        warnings.push('Different shapes match these photos. Take a '+suggestion.angle+'° check photo before trusting the shape.');
       const solid={...best,pieces,uncertain,id:crypto.randomUUID(),revision:rev,scores,warnings,attempts,evidence,
-        suggestion:E.suggest(views,trials),calibration,tip:E.hint(train[0]),heightMM:p.sizeMM||null};
+        suggestion,calibration,tip:E.hint(train[0]),manualDepth:!!p.objectDepth,heightMM:p.sizeMM||null};
       solid.next=proposal(p,solid);
       check();
       if(!await host.save({...p,solid}))throw Error('Storage full. Free space, then retry.');
@@ -291,7 +297,7 @@
 
 
   $('objectRun').onclick=()=>run();
-  $('objectStop').onclick=()=>{if(active)active.cancelled=true};
+  $('objectStop').onclick=()=>{if(active){active.cancelled=true;FitForeground.close()}};
   const solid=()=>project().solid;
   function studio(pieces,motion=false){
     const p=project();

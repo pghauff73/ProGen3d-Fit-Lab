@@ -1,4 +1,18 @@
-# Fit Lab 1.3 implementation plan
+# Fit Lab implementation plan
+
+## Version 1.4 progress
+
+| Priority | Implementation | Evidence and remaining work |
+| --- | --- | --- |
+| Clutter | Automatic offline selection and a second chair pass | Four kitchen views ran unattended. Verify shadows and thin supports on other scenes. |
+| Dimensions | Compare lengths against the fitted mesh, with tolerance and signed error | Synthetic controls passed the 5 mm example. Independent tape readings still needed. |
+| Shared curves | Camera folds, smaller handle steps and rollback | Ten-camera evaluation favours the original. Collect new poses. |
+| Android performance | Camera and speech state, memory and thermal sampling, bounded projection load | Both variants build. Run on a physical device. |
+| Coverage | Clock, table and chair plus five controlled fixtures | Add real reflective, transparent and low-contrast objects. |
+
+See the [1.4 results and test procedure](FIELD-TESTS.md).
+
+## Version 1.3 implementation plan
 
 Goal — make a useful first model quickly, then show what the photographs actually establish. Preserve existing projects, signed activation, offline execution and source images. Work in this order so a bad input cannot masquerade as a better solver.
 

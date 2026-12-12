@@ -159,6 +159,7 @@
     const p=session.project;
     guide();$('projectName').value=p.name;
     $('projectAuto').checked=!!p.automatic;
+    $('selectionMethod').value=p.selectionMethod||'auto';
     $('viewsHint').textContent=general(p)?'Keep the object upright. Use front, right, rear, left, then diagonals. Change the angles below if needed.':'Keep the seat, back and feet visible.';
     if(general(p))window.ObjectFlow?.render(p);
     $('projectAdd').disabled=p.views.length>=8||Boolean(openImport);
@@ -337,6 +338,7 @@
     if(total){progress.max=total;progress.value=0;}else progress.removeAttribute('value');
   }
   function cancelJob(reason='Cancelled. The previous accepted result is kept.'){
+    if(jobs.preparing)FitForeground.close();
     jobs.preparing=null;jobs.worker?.terminate();jobs.worker=null;
     jobs.audit=null;
     if(jobs.extraction)jobs.extraction.cancelled=true;
@@ -411,6 +413,10 @@
   $('quickCamera').onclick=()=>{openProject(newPhotoProject());startImport('photos',true)};
   $('objectCapture').onclick=$('projectCamera').onclick=()=>startImport('photos',true);
   $('objectAdd').onclick=()=>startImport('photos');
+  $('modelNotices').onclick=()=>exportArtifact({name:'Fit-Lab-offline-licences.txt',data:FitLabAssets.foreground.notices,type:'text/plain'});
+  $('selectionMethod').onchange=()=>{
+    const p=session.project;p.selectionMethod=$('selectionMethod').value;revise(p);
+  };
   $('projectAuto').onchange=()=>{session.project.automatic=$('projectAuto').checked;remember()};
   async function revise(p,v){
     if(p!==session.project)return;
@@ -553,6 +559,7 @@
     hidden('projectLandmarkManual',session.page!=='review'||session.marker!=='landmarks');
     if(session.page==='result'){
       const candidate=result&&result===p.candidate;
+      FitDimensions.mount('chairMeasures',p,result,true);
       $('projectResultTitle').textContent=candidate?'Fit candidate':p.accepted?'Accepted revision '+p.accepted.number:'Chair preview';
       $('projectResultText').textContent=candidate?'Review this geometry before accepting.'
         :p.accepted?(stale(p)?'Inputs changed. Showing the previously accepted fit.':p.accepted.units):'Fit the chair from at least two traced photos.';
@@ -875,6 +882,7 @@
     }
     if(r){
       if(r.evidence&&!r.evidence.eligible)warning.push(r.evidence.reason+'. Accepting keeps a provisional revision.');
+      for(const v of r.views)if(v.segmentation?.method)log.append(e('p',v.name+' · '+v.segmentation.method));
       for(const v of r.views)if(v.segmentation?.reasons?.length)warning.push(v.name+' · '+v.segmentation.reasons.join(' '));
       if(r.views.some(v=>v.origin==='ai'))warning.push('Includes generated references. Check results against real photographs.');
       for(const v of r.views)if(v.ignored)warning.push(v.ignored+' excluded · '+v.name);
@@ -949,7 +957,8 @@
       }
       const image=await loadImage(view.url),h=104,w=Math.max(32,Math.min(176,Math.round(h*image.naturalWidth/image.naturalHeight)));
       if((automatic||view.seeds?.length)&&!view.fixtureMask&&!view.outline.length){
-        const estimate=FitSelection.mask(image,view,false);
+        const estimate=await FitForeground.select(image,view,false,project.selectionMethod);
+        if(jobs.preparing!==token)return;
         if(estimate?.suspect&&!view.approvedMask){
           project.badView=view.id;
           throw Error('Check the subject in '+view.name+' before fitting. Background detail may hide the chair.');
@@ -958,7 +967,7 @@
           view.maskSkipped=true;continue;
         }
         view.autoMask=maskPNG(estimate.mask,estimate.w,estimate.h);
-        view.segmentation={threshold:estimate.threshold,coverage:estimate.coverage,reasons:estimate.reasons,cropped:estimate.cropped};
+        view.segmentation={method:estimate.method||'Contrast / manual',ambiguity:estimate.ambiguity,threshold:estimate.threshold,coverage:estimate.coverage,reasons:estimate.reasons,cropped:estimate.cropped};
       }
       const {target,excluded}=await rasterForView(view,image,w,h);
       if(!target)throw Error('The outline for '+view.name+' is incomplete. Add at least three points.');
@@ -1737,7 +1746,7 @@
     $('projectTextureStatus').textContent=photos.length?'This texel is supported by '+photos.join(', ')+'.':'No accepted source at this texel.';
   };
   function safeFilename(p,result){
-    return (p.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chair').slice(0,60)+(result.evidence?.eligible?'-approved-r':'-draft-r')+result.number;
+    return (p.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chair').slice(0,60)+(FitDimensions.eligible(result)?'-approved-r':'-draft-r')+result.number;
   }
   function artifactContents(p,result){
     const stem=safeFilename(p,result),mesh=chair.geometry(result.params,result.scale);
@@ -1773,7 +1782,7 @@
     if(appearance)items.push(['Accepted texture PNG',appearance]);
     const manifest={
       format:'fitlab-project-artifacts/v1',revision:result.number,project:p.name,
-      approval:result.evidence?.eligible?'approved':'draft',evidence:result.evidence||null,
+      dimensions:result.dimensions||null,approval:FitDimensions.eligible(result)?'approved':'draft',evidence:result.evidence||null,
       inputRevision:result.inputRevision,units:result.units,axes:'Y up, front +Z',
       fields:result.params,fov:result.fov,fitLoss:result.loss,geometryScores:result.scores,
       nativeAudit:result.nativeRawReport?stem+'-native.json':null,
@@ -1857,7 +1866,7 @@
     let files;
     try{files=artifactContents(p,r)}catch(error){notify('Export stopped. '+error.message);return}
     const list=$('projectExportItems');
-    $('projectExportSummary').textContent=(r.evidence?.eligible?'Approved revision ':'Draft revision ')+r.number+' · '+r.units+(r.nativeRawReport?' · Native audit included':' · Native audit unavailable');
+    $('projectExportSummary').textContent=(FitDimensions.eligible(r)?'Approved revision ':'Draft revision ')+r.number+' · '+r.units+(r.nativeRawReport?' · Native audit included':' · Native audit unavailable');
     list.replaceChildren(button('Save revision bundle',()=>exportBundle(files.map(([,item])=>item),safeFilename(p,r)+'.zip'),'project-primary'));
     for(const [label,item] of files)list.append(button(label,()=>exportArtifact(item)));
     $('projectExportDialog').showModal();

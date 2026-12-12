@@ -48,6 +48,7 @@
     return 'hull';
   }
   function curveDecision(m){
+    if(m.changed&&!m.changed.length)return {passed:false,reason:'No supported improvement'};
     const s=m.scores.check;
     const pairs=m.views.flatMap((v,i)=>v.role==='holdout'&&s.before[i].n&&s.after[i].n?
       [[s.before[i].mean,s.after[i].mean]]:[]);

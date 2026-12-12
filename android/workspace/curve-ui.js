@@ -9,6 +9,7 @@
   const mean=rows=>{const valid=rows.filter(p=>p.n);return valid.length?valid.reduce((s,p)=>s+p.mean,0)/valid.length:null};
   function toggle(busy){
     for(const el of $('curveLocks').querySelectorAll('input'))el.disabled=busy;
+    $('curveConsensus').disabled=busy;
     $('curveRun').disabled=busy;$('curveStop').disabled=!busy;
     $('curveKeep').disabled=busy||!model||!active;
     $('curveUndo').disabled=busy||!project?.curveAccepted;
@@ -109,8 +110,8 @@
     const pair=[s.before[view],s.after[view]];
     const rows=[['Check mean · px',...pair.map(p=>fix(p.mean))],['Check RMS · px',...pair.map(p=>fix(p.rms))],
       ['Fit mean · px',fix(scores.fit.before[view].mean),fix(scores.fit.after[view].mean)]];
-    if(v.iou&&!model.locked.length)rows.push(['Mask IoU · %',...v.iou.map(n=>fix(n*100))]);
-    if(v.withheld&&!model.locked.length)rows.push(['Withheld view · px',...v.withheld.map(fix)]);
+    if(v.iou&&!model.validation&&!model.locked.length)rows.push(['Mask IoU · %',...v.iou.map(n=>fix(n*100))]);
+    if(v.withheld&&!model.validation&&!model.locked.length)rows.push(['Withheld view · px',...v.withheld.map(fix)]);
     if(v.mask)rows.push(['Base mask IoU · %',fix(v.mask.iou*100),'—']);
     const body=$('curveScores');body.replaceChildren();
     for(const row of rows){
@@ -131,6 +132,7 @@
       (worse.length?' · Higher error in views '+worse.join(', '):'');
     $('curveNote').textContent=project?model.initialization+'. '+(model.native?'Native screen-array':'Browser')+
       ' depth checks. Project edges come from working previews and linked original-resolution trace points. Base IoU excludes added sweeps. Verify camera alignment before saving.':
+      model.validation?'The ten fixed cameras test edge handles. With all curves unlocked, leaving out one camera at a time scored 2.04 px against 2.02 px for the original. Keep the original for new views.':
       'The ten views use fixed cameras and nominal scale. With all curves unlocked, withholding each camera in turn raised mean error from 2.02 to 2.82 px. Keep the original for new views. Mask IoU and withheld scores apply only to the unlocked fit.';
     if(project){
       const gate=FitEvidence.curveDecision(model);
@@ -140,6 +142,11 @@
   }
   function show(r){
     model=r;active=true;surface=faces(r);
+    $('curveConsensus').checked=!!r.validation;
+    $('curveEvidence').textContent=r.validation?
+      (r.changed.length?'Supported '+r.changed.length+' of '+Object.keys(r.validation).length+' proposed curves. ':'Original retained. ')+
+      'Each curve needs three fitting cameras. Controls JSON includes the tests.':
+      'Exploratory fit. Enable cross-checking to test each curve with one fitting camera left out.';
     const decision=FitEvidence.curveDecision(r);
     $('curveKeep').textContent=decision.passed?'Save verified curves':'Save as draft';
     $('curveDownload').title=decision.passed?'Verified on check cameras':'Candidate for inspection only';
@@ -220,11 +227,14 @@
         if(project&&identity(project)!==stamp){status('Inputs changed. Run again.');return}
         data.result.locked=[...locked];show(data.result);status(project?'Review the projected curves before saving.':'Select a camera to compare the edges.');
       };
+      data.robust=$('curveConsensus').checked;
       worker.postMessage(data);
     }catch(e){if(ticket===epoch){stop();status(e.message)}}
   }
   function open(p){
     project=p;model=null;active=true;locked=[];orbit=false;zoom=1;view=p?0:6;
+    $('curveConsensus').checked=!!p&&p.views.filter(v=>v.role==='fit').length>=3;
+    $('curveEvidence').textContent='';
     $('curveAngles').hidden=true;
     $('curveOrbit').textContent='Orbit 3D';$('curveKeep').hidden=$('curveUndo').hidden=!p;
     $('curvePick').replaceChildren();
@@ -263,7 +273,7 @@
   $('curveDownload').onclick=()=>save('chair-'+(active?(FitEvidence.curveDecision(model).passed?'fitted':'candidate'):'original')+'.p3d',active?model.after:model.grammar);
   $('curveWire').onclick=()=>save('curves.p3d',active?model.wireAfter:model.wire);
   $('curveControls').onclick=()=>save('curve-controls.json',JSON.stringify({version:1,units:model.units,controls:active?model.paths:model.original,
-    scores:model.scores,changed:model.changed,cameras:model.views.map(v=>v.cam)},null,2));
+    validation:model.validation,scores:model.scores,changed:model.changed,cameras:model.views.map(v=>v.cam)},null,2));
   $('studioCurves').onclick=()=>{
     if(!model)return;
     const paths=active?model.paths:model.original;

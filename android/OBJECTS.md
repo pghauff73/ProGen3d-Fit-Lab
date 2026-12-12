@@ -1,10 +1,10 @@
-# Fit Lab 1.3 · From a photograph to a P3D model
+# Fit Lab 1.4 · From a photograph to a P3D model
 
 Start with **Camera** or **Add photos**. **Any object** is the default. Switch to the chair specialist from Project photos to reuse the originals. Automatic fitting starts after a successful import. The moving blue arrow follows the actual operation. You can stop a run, change the method or correct an outline and try again. The specialist chair workflow is still available.
 
 ## Capture a useful set
 
-1. Frame the entire object. Use a matte, plain background with a contrasting colour. Keep shadows off the backdrop. The foreground detector starts with one connected region.
+1. Frame the entire object. Use a matte, plain background with a contrasting colour. Keep shadows off the backdrop. Under **Subject selection**, leave **Automatic** on to use contrast for clean shots and an offline model for clutter. Choose **Cluttered scene** or **Plain background** to force one method. A confirmed mask takes priority until you reset it.
 2. Start in front, keep the camera level and step around the object. The default order is front, right, rear, left, front right, rear right, rear left, front left. Use up to eight views. Check the angle under each photo, especially when the gallery sorted the photos for you. These are assumed angles. The app does not calibrate arbitrary camera poses.
 3. Take the perpendicular side view early. A single image gives a profile with an assumed depth. Set **Depth / height** if a relative depth is known. For example, enter 0.4 for a 20 cm deep object 50 cm high. The hull intersects that limit with observed side constraints. The turned profile uses its measured radius.
 4. A red border indicates a stopped run. Fix the named problem, remove the photo, or use **Trace outline** to tap the boundary in order. Use at least three points. **Apply outline** restarts automatic fitting when enabled. Yellow marks a caution that permits completion. Confirm the blue area covers the intended object. Cyan marks missed pixels and orange marks excess projected coverage.
@@ -45,6 +45,14 @@ The model is projected back to each input silhouette. Overlap is the pixel count
 **Fit overlap measures agreement with the outlines used for fitting. Check overlap measures agreement with reserved silhouettes.** A partial foreground can yield high agreement while omitting part of the object. One view cannot establish depth, and silhouettes cannot establish hidden cavities or absolute scale. This is an approximation for isolated upright objects. Reflective surfaces, disconnected components, articulated forms, diagonal perspective, clutter and very fine features need care. P3D and OBJ describe a collection of capped solids. Shared internal faces can remain. Check and join solids before fabrication.
 
 **3D Studio** opens the fitted mesh. **Motion** uses the saved project timeline. **Grammar** opens the restricted slice editor. Keep paired convex polygon sections identical and adjust their bounds or coordinates with up to six decimal places. Draft projections are recomputed against the original views and kept separate from the scored mesh. Export the edited draft from its editor. Saving P3D from the result exports the fitted geometry. Pixel Field is available from each photograph.
+
+## Measuring the result
+
+Set the known height or seat width before fitting. Open **Physical measurements** on a scaled result. Enter an independently measured width, depth or height where available and set the allowed error in mm. Reference lengths do not contribute to the score. A positive error means the model is larger. A failed check downgrades the export to a draft. The measurements apply to this specific base fit. Check again after editing.
+
+For the chair specialist, use **Cross-check curves across fit cameras** to test a proposal by leaving out each fitting camera in turn. Use at least three fit cameras plus a separate check camera. Inspect **Controls JSON** for support and rejection reasons.
+
+Use **Settings → Device checks** on Android to check the latest camera decode, try an offline voice, run the projection load and export a local record. See the [field protocol and results](FIELD-TESTS.md) for limits.
 
 ## Coach and camera privacy
 

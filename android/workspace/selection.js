@@ -67,19 +67,19 @@
     }
     return {w,h,mask:label,coverage:label.reduce((s,k)=>s+k,0)/n};
   }
-  function mask(image,v,general=true){
+  function mask(image,v,general=true,automatic=null){
     const f=pixels(image),poly=v.manualOutline?.map(([x,y])=>({x,y}))||v.outline;
     let found;
     if(poly?.length>=3){
       const mask=FitLabChair.mask(poly,f.w,f.h);
       found={w:f.w,h:f.h,mask,coverage:mask.reduce((a,b)=>a+b,0)/mask.length};
     }else if(v.seeds?.length)found=segment(f,v.seeds);
-    else found=FitLabAutoMask(image,{general});
+    else found=v.confirmedSelection||automatic||FitLabAutoMask(image,{general});
     if(!found)return null;
     const measured=FitLabObject.measure(found,0,v.id),q=quality(f);
     const cropped=measured.left<2||measured.top<2||measured.bottom>=found.h-2||measured.right>=found.w-2;
     const manual=!!(poly?.length>=3||v.seeds?.length);
-    const suspect=!manual&&!v.approvedMask&&(found.noise>44||found.coverage<.06);
+    const suspect=!manual&&!v.approvedMask&&(found.review||found.noise>44||found.coverage<.06);
     const reasons=[...q.hints];
     if(cropped)reasons.push('Outline reaches the frame. Step back.');
     if(suspect)reasons.push('Check the highlighted subject.');

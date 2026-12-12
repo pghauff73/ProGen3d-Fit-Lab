@@ -133,6 +133,7 @@
     <div id="objectLive" hidden><canvas id="objectScan" aria-label="Current object outline"></canvas><ol id="objectLog"></ol></div>
     <div id="objectResult" hidden>
      <section id="evidenceCard" aria-live="polite"></section>
+     <details id="solidMeasures"></details>
      <div class="result-head"><h2 id="objectTitle">Fit result</h2><b id="objectScore"></b></div>
      <div class="solid-view"><canvas id="solidCanvas" aria-label="Fitted solid. Drag to orbit and pinch to zoom"></canvas><button id="solidReset" aria-label="Recenter 3D view">↺</button></div>
      <div class="object-row"><button id="solidStudio" class="project-primary">3D Studio</button><button id="solidMotion">Motion</button><button id="solidEdit">Grammar</button></div>
@@ -165,6 +166,13 @@
     </div>
     <div class="object-row" id="routeActions"><button id="changeRoute">Switch fitting method</button><button id="addCheck">Add check view</button></div>
     <label class="coach-switch"><input id="projectAuto"  type="checkbox"> Fit automatically after adding views</label>
+    <label class="project-field">Subject selection
+      <select id="selectionMethod">
+        <option value="auto">Automatic · offline</option>
+        <option value="neural">Cluttered scene · local model</option>
+        <option value="contrast">Plain background · fast</option>
+      </select>
+    </label>
     <label class="project-field">Project name <input id="projectName" type="text" maxlength="70"></label>
     <div class="project-actions"><button id="produceChair" class="project-primary">Generate grammar →</button><span id="productionCount" class="project-micro"></span></div>
     <div id="projectGallery" class="project-gallery"></div>
@@ -232,6 +240,7 @@
       <div><h2 id="projectResultTitle">Accepted result</h2><p id="projectResultText"></p></div>
       <div class="project-actions"><button id="curveResult">Auto fit curves</button></div>
      </div>
+     <details id="chairMeasures"></details>
      <div class="project-actions"><button id="editGrammar" class="project-primary">Edit grammar</button><button id="editMotion">Motion preview</button><button id="fieldResult">Pixel Field</button></div>
      <label class="project-check" id="followCurveLabel" hidden><input type="checkbox" id="followCurves"> Fit Bézier edges after acceptance</label>
      <div class="project-actions" id="projectOverlayControls" hidden>
@@ -372,6 +381,16 @@
     <div id="keyStatus" role="status"></div>
     <div class="project-actions"><button class="project-primary" id="keySave">Use for session</button><button id="keyForget">Clear key</button></div>
     <button id="voiceSettings">Fit coach, voice and notes</button>
+    <details id="deviceCheck"><summary>Device checks</summary>
+     <p>Use Camera on the home screen, then return here to check decoding. Try an offline voice and a repeatable projection load. Java heap excludes renderer and GPU memory.</p>
+     <p id="checkStats"></p>
+     <button id="checkVoice" disabled>Test Android voice</button>
+     <label class="project-check"><input type="checkbox" id="heardVoice"> I heard the test sentence</label>
+     <label>Load duration<select id="checkSeconds"><option value="30">30 seconds</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></label>
+     <p id="checkState"></p>
+     <div class="project-actions"><button id="runCheck">Start load test</button><button id="saveCheck">Export readings</button></div>
+    </details>
+    <button id="modelNotices">Offline model and licences</button>
     <button id="aiLicence">Manage activation</button>
    </section>
   </div>
@@ -494,6 +513,8 @@
     </section>
     <section class="curve-panel">
       <div id="curveMessage" role="status"></div><h3 id="curveSummary"></h3>
+      <label class="coach-switch"><input id="curveConsensus" type="checkbox"> Cross-check curves across fit cameras</label>
+      <p id="curveEvidence"></p>
       <div class="lab-line"><button class="lab-primary" id="curveRun">Auto fit</button><button id="curveStop">Stop</button><button id="curveCompare">Show original</button></div>
       <table><thead><tr><th>Current view</th><th>Original</th><th>Fitted</th></tr></thead><tbody id="curveScores"></tbody></table>
       <p id="curveInfo"></p>
@@ -540,8 +561,11 @@ self.onmessage = ({data}) => {
 <script>/* @include evidence.js */</script>
 <script>/* @include reference-camera.js */</script>
 <script>/* @include selection.js */</script>
+<script>/* @include foreground.js */</script>
 <script>/* @include inspect.js */</script>
+<script>/* @include dimensions.js */</script>
 <script>/* @include project-ui.js */</script>
+<script>/* @include device-checks.js */</script>
 <script>/* @include leg-study.js */</script>
 <script>/* @include flow-ui.js */</script>
 <script>/* @include field-ui.js */</script>

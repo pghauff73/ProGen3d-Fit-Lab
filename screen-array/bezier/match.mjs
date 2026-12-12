@@ -1,3 +1,4 @@
+import {consensus3d} from './consensus.mjs';
 import {camera, sample, fit3d, errors} from './fit3d.mjs';
 
 // Each named segment follows a physical edge in FitLabChair.geometry.
@@ -152,8 +153,8 @@ export function writeChair(model,paths,changed,radius=.001){
     '  [ Object(id(Chair) name(Chair) class(ChairAssembly) taxonomy(Furniture Chair)) [ $1 ] ]');
   return model+'\n'+partRules.concat(sweep).join('\n')+'\n';
 }
-export function assess(paths,views,locked=[]){
-  const result=fit3d(paths,views,locked);
+export function assess(paths,views,locked=[],robust=false){
+  const result=(robust?consensus3d:fit3d)(paths,views,locked);
   const scores=Object.fromEntries(['check','fit'].map(role=>[role,{
     before:errors(paths,views,role),after:errors(result.paths,views,role)}]));
   return {...result,scores};

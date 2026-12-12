@@ -8,7 +8,12 @@
     if(project!==FitLabProjectAI.current())return;
     const ref=mode==='corners',f=FitSelection.pixels(image),g=canvas.getContext('2d');
     let points=ref?[...(v.corners||[])]:[...(v.manualOutline||v.outline.map(p=>[p.x,p.y]))];
-    let seeds=[...(v.seeds||[])],painted;
+    let seeds=[...(v.seeds||[])],painted,estimate=v.confirmedSelection;
+    if(!ref&&!estimate){
+      try{estimate=await FitForeground.select(image,{url:v.url,originalHash:v.originalHash,id:v.id},!!project.category&&project.category!=='chair',project.selectionMethod)}
+      catch{estimate=null}
+      if(project!==FitLabProjectAI.current()||dialog.open)return;
+    }
     const names=['Front left','Front right','Rear right','Rear left'];
     $('outlineTitle').textContent=ref?'Reference square':'Check subject';
     $('selectionModes').hidden=$('outlineAuto').hidden=ref;
@@ -24,7 +29,7 @@
         canvas.width=Math.round(image.naturalWidth*scale);canvas.height=Math.round(image.naturalHeight*scale);
         g.drawImage(image,0,0,canvas.width,canvas.height);
       }else{
-        painted=seeds.length?FitSelection.segment(f,seeds):FitLabAutoMask(image,{general:project.category!=='chair'});
+        painted=seeds.length?FitSelection.segment(f,seeds):estimate;
         FitSelection.overlay(canvas,image,painted||{...f,mask:[]});
       }
       const w=canvas.width,h=canvas.height,r=Math.max(w,h)/80;
@@ -54,7 +59,7 @@
     $('outlineUndo').onclick=()=>{(ref||mode==='trace'?points:seeds).pop();paint()};
     $('outlineClear').onclick=()=>{if(ref||mode==='trace')points=[];else seeds=[];paint()};
     function reset(){
-      delete v.seeds;delete v.manualOutline;delete v.approvedMask;v.outline=[];
+      delete v.confirmedSelection;delete v.seeds;delete v.manualOutline;delete v.approvedMask;v.outline=[];
     }
     function finish(){dialog.close();host.revise(project,v)}
     $('outlineUse').onclick=()=>{
@@ -63,6 +68,10 @@
         reset();
         if(mode==='trace')v.outline=points.map(([x,y])=>({x,y}));
         else if(seeds.length)v.seeds=seeds;
+        else if(painted){
+          const {w,h,mask,method,coverage}=painted;
+          v.confirmedSelection={w,h,mask,method,coverage};
+        }
         v.approvedMask=true;
       }
       finish();

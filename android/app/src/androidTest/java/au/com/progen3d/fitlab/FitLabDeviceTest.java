@@ -69,12 +69,18 @@ public final class FitLabDeviceTest {
             assertEquals(Boolean.TRUE, evaluate("!!document.querySelector('#flActivation[open]')"
                     + " && !document.getElementById('projectApp') && !window.FitLabStore"
                     + " && !window.FitLabFlow && !window.FitLabNative && !window.FitLabPatchPhotos"
-                    + " && !window.FitLabLegStudy && !window.FitLabAndroid && !window.FitLabOpenAI && !window.FitLabVoice"
+                    + " && !window.FitLabLegStudy && !window.FitLabAndroid && !window.FitLabOpenAI && !window.FitLabVoice && !window.FitLabDevice"
                     + " && !FitLabLicense.store('invalid')"));
         } else {
             assertEquals(Boolean.TRUE, evaluate("!!window.FitLabStore && !!window.FitLabAndroid"
                     + " && !!window.FitLabFlow && !!window.FitLabOpenAI && !!window.FitLabVoice && typeof FitLabPatchPhotos.camera === 'function' && !document.querySelector('#flActivation[open]')"));
         }
+    }
+
+    @Test public void telemetryExposesOnlyLocalChecks() throws Exception {
+        assertEquals(Boolean.TRUE, evaluate("(()=>{const r=JSON.parse(FitLabDevice.sample());"
+                + "return r.heapBytes>0 && r.maxHeapBytes>=r.heapBytes && r.availableBytes>0 "
+                + "&& r.camera==='untested' && r.capturesDecoded===0 && 'thermal' in r})()"));
     }
 
     @After public void closeWorkspace() {
