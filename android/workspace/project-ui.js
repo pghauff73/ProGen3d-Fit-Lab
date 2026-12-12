@@ -1543,8 +1543,7 @@
   }
   function artifactContents(p,result){
     const stem=safeFilename(p,result),mesh=chair.geometry(result.params,result.scale);
-    const sourceLight=result.nativeGrammar?.split(/\r?\n/).map(line=>line.trim()).find(line=>line.startsWith('Start -> Light('))
-      ?.slice('Start -> '.length);
+    const sourceLight=chair.auditLight(result);
     const text=(name,data,type='text/plain')=>({name:stem+name,data,type});
     const obj=text('.obj',chair.obj(mesh)),grammar=text('.p3d',chair.grammar(result.params,result.scale,sourceLight));
     const items=[['OBJ mesh',obj],['P3D grammar',grammar]];
@@ -1553,7 +1552,7 @@
     if(p.grammarDraft?.base===result.id)items.push(['Edited draft',text('-draft.p3d',p.grammarDraft.text)]);
     const curves=window.FitLabSavedCurves?.(p);
     if(curves && result===p.accepted){
-      items.push(['Curve grammar',text('-curves.p3d',curves.after)]);
+      items.push(['Curve grammar',text('-curves.p3d',chair.applyLight(curves.after,sourceLight))]);
       items.push(['Curve controls',text('-controls.json',JSON.stringify({version:1,units:curves.units,controls:curves.paths,
         scores:curves.scores,changed:curves.changed,cameras:curves.views.map(v=>v.cam)}),'application/json')]);
     }

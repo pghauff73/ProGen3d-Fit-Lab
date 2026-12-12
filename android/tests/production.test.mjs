@@ -11,7 +11,11 @@ test('Chair grammar round trips with physical scaling and grouped Bézier trim',
   const params=chair.parameters({width:.52,rake:.012}),scale=1.14;
   const mesh=chair.geometry(params,scale),text=chair.grammar(params,scale);
   const {paths}=rimPaths(mesh),keys=Object.keys(paths);
-  const parsed=FitLabGrammar.parse(writeChair(text,paths,keys));
+  const nativeGrammar='Start -> Light(FitKey type(Directional) direction(.4 -.7 -1)  shadow(off) lux(1000))';
+  const light=chair.auditLight({nativeGrammar});
+  const parsed=FitLabGrammar.parse(chair.applyLight(writeChair(text,paths,keys),light));
+  assert.equal(parsed.light.key,1000/320);
+  assert.throws(()=>FitLabGrammar.parse(text.replace('shadow(off)','lux(20)')),/exactly one/);
   assert.equal(Object.keys(parsed.paths).length,keys.length);
   assert.equal(parsed.mesh.vertices.length,mesh.vertices.length);
   parsed.mesh.vertices.forEach((v,i)=>v.forEach((x,j)=>assert.ok(Math.abs(x-mesh.vertices[i][j])<3e-7)));

@@ -96,6 +96,13 @@
     }
     return lines.join('\n')+'\n';
   }
+  function auditLight(result){
+    return result?.nativeGrammar?.split(/\r?\n/).map(line=>line.trim()).find(line=>line.startsWith('Start -> Light('))
+      ?.slice('Start -> '.length);
+  }
+  function applyLight(source,light){
+    return light?source.replace(/^  Light\(FitKey .*$/m,()=>'  '+light):source;
+  }
   function obj(mesh){
     const lines=['# Fit Lab 0.4 · Y up, front +Z',...mesh.vertices.map(v=>'v '+v.map(format).join(' '))];
     let part=-1;
@@ -309,5 +316,5 @@
     }
     return values;
   }
-  scope.FitLabChair={defaults,ranges,parts,presetYaw,parameters,geometry,grammar,obj,cameraFromOrbit,makeProjector,raster,mask,score,fit,search,volumeGeometry,landmarks};
+  scope.FitLabChair={defaults,ranges,parts,presetYaw,parameters,geometry,grammar,auditLight,applyLight,obj,cameraFromOrbit,makeProjector,raster,mask,score,fit,search,volumeGeometry,landmarks};
 })(globalThis);

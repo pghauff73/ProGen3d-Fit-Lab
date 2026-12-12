@@ -28,9 +28,18 @@
     read('Start -> Chair Chair -> Light ( FitKey type ( Directional ) direction (');
     const direction=[number(),number(),number()];
     if(Math.hypot(...direction)<1e-7)fail('Give the light a direction.');
-    read(') lux (');const lux=number(0,100000);
-    read(') shadow (');const shadow=token?.[0]==='on';
-    read((shadow?'on':'off')+' ) )');
+    read(')');
+    // screen-array rewrites an optimized lux attribute at the end of the light.
+    let lux,shadow;
+    for(let i=0;i<2;i++){
+      if(token?.[0]==='lux'&&lux===undefined){
+        read('lux (');lux=number(0,100000);read(')');
+      }else if(token?.[0]==='shadow'&&shadow===undefined){
+        read('shadow (');shadow=token?.[0]==='on';
+        read((shadow?'on':'off')+' )');
+      }else fail('Use exactly one lux value and one shadow setting.');
+    }
+    read(')');
     const names=['Seat','Back','Leg1','Leg2','Leg3','Leg4'];
     const wrappers=['SeatSupport','Backrest','LegFL','LegFR','LegRL','LegRR'];
     const owner=(id,kind)=>'Object ( id ( '+id+' ) name ( '+id+' ) class ( '+kind+' ) taxonomy ( Furniture Chair ) )';
@@ -106,9 +115,11 @@
   function open({project:p,result:r,save,exportArtifact,motionOptions,point,done}){
     const dlg=$('Dialog'),area=$('Text'),source=r?.params||p.params,base=r?.id??null;
     const width=p.scaleMM?p.scaleMM/1000:null;
-    const generate=params=>chair.grammar(params,width?width/params.width:1);
+    const light=chair.auditLight(r);
+    const generate=params=>chair.grammar(params,width?width/params.width:1,light);
     const curves=r&&r===p.accepted?window.FitLabSavedCurves?.(p):null;
-    const original=curves?.after||chair.grammar(source,r?.scale??(width?width/source.width:1));
+    const fitted=chair.grammar(source,r?.scale??(width?width/source.width:1),light);
+    const original=curves?.after?chair.applyLight(curves.after,light):fitted;
     const draft=p.grammarDraft,matching=draft&&draft.base===base;
     const fields=$('Fields');
     let saved=matching?draft.text:original;
@@ -123,7 +134,7 @@
     }
     if(curves&&matching){
       const load=document.createElement('button');
-      load.textContent='Load saved curves';load.onclick=()=>replaceSource(curves.after);
+      load.textContent='Load saved curves';load.onclick=()=>replaceSource(original);
       $('Source').append(' ',load);
     }
     function message(text,invalid=false){
