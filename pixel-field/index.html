@@ -210,6 +210,58 @@
     </section>
   </div>
 
+  <section class="panel analysis-panel" id="noise-panel" aria-labelledby="noise-title" hidden>
+    <div class="panel-header analysis-header">
+      <div><h2 id="noise-title">Surface noise &amp; prediction</h2><p id="noise-status"></p></div>
+      <div class="download-actions">
+        <button type="button" class="outline-button" id="noise-export">Source CSV ↓</button>
+        <button type="button" class="outline-button" id="noise-seam-export">Grid CSV ↓</button>
+      </div>
+    </div>
+    <div class="noise-options">
+      <label>Source signal <select id="noise-channel"><option value="luma">Luma</option><option value="r">Red</option><option value="g">Green</option><option value="b">Blue</option></select></label>
+      <label>Absolute error threshold <input id="noise-threshold" type="number" required value="5" min="0" max="255" step="any"></label>
+      <label>Nominal interval <select id="noise-coverage"><option value=".8">80%</option><option value=".9" selected>90%</option><option value=".95">95%</option></select></label>
+    </div>
+    <dl class="noise-kpis" id="noise-forecast"></dl>
+    <div class="noise-columns">
+      <div>
+        <select id="noise-metric" aria-label="Noise map">
+          <option value="error">Source · signed residual</option><option value="mae">Source · expected absolute error</option>
+          <option value="thresholdRisk">Source · exceedance probability</option><option value="tail">Source · empirical tail</option>
+          <option value="grid-z">Aligned grid · raw Y contrast</option><option value="grid-prediction">Aligned grid · predicted Y contrast</option>
+          <option value="grid-error">Aligned grid · Y residual</option>
+        </select>
+        <canvas id="noise-map" width="474" height="474" aria-label="Spatial noise map, with numerical values available in CSV"></canvas>
+        <p id="noise-legend"></p><output id="noise-probe"></output>
+        <div id="noise-calibration">
+          <h3>Probability check by activity</h3>
+          <div class="distance-table">
+            <table aria-label="Prediction checks by increasing RGB activity">
+              <thead><tr><th>Band</th><th>Cal.</th><th>Test</th><th>Risk</th><th>Actual</th><th>Covered</th></tr></thead>
+              <tbody id="noise-bands"></tbody>
+            </table>
+          </div>
+          <p>Higher bands have stronger local RGB changes. Compare the predicted risk with the share of test errors above the threshold. Covered shows the share inside the prediction interval.</p>
+        </div>
+      </div>
+      <div>
+        <h3>Held-out residuals</h3>
+        <canvas id="noise-hist" width="610" height="168" aria-label="Frequency of signed prediction errors"></canvas>
+        <dl class="noise-kpis" id="noise-stats"></dl>
+        <p id="noise-warning"></p>
+        <h3>Predict Y contrast along X</h3>
+        <p id="noise-seam"></p>
+        <p>Orient X along the seam. Each cell uses the median raw Y contrast of other cells on its row, excluding immediate neighbours. Choose an aligned grid map to inspect the result.</p>
+      </div>
+    </div>
+    <details><summary>How to read the estimates</summary>
+      <p>The 79 × 79 source map centres on the nearest whole pixel. Each forecast combines four opposite pairs from a 3 × 3 ring, giving more weight to pairs with similar RGB. Luma uses encoded RGB on a 0–255 scale. Error is observed minus predicted. The test box contains up to 19 × 19 pixels. Training strips on the left and right set activity groups and median bias. Separate strips above and below calibrate absolute errors. Bands with fewer than 32 training or 32 calibration samples use the pooled reference. With insufficient data the map shows uncalibrated estimates. Only test pixels are held out of calibration.</p>
+      <p>Exceedance probability is the fraction of calibration errors above the chosen threshold. The tail counts errors at least as large as the observation, with one added to both count and denominator. A small tail flags an unusual reading. Seams, light changes, fabric and image processing can all contribute. Intervals are empirical and require comparable reference pixels. Check actual coverage before using them.</p>
+      <p>SD is sample standard deviation. MAD is the median absolute deviation from the median. X and Y lags are one-pixel residual correlations. The Brier score averages squared probability errors on the test box, with zero best. Grey cells indicate missing data. Colour intensity follows a square-root scale. Aligned grid distances use local signed Y vectors before correction. Curved footprints may still share source pixels.</p>
+    </details>
+  </section>
+
   <section id="bottom-panel" class="panel analysis-panel" aria-labelledby="bottom-heading" hidden>
     <div class="panel-header analysis-header">
       <div><h2 id="bottom-heading">Lower surface · least squares</h2><p id="bottom-status" role="status"></p></div>

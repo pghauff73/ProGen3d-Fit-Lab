@@ -12,3 +12,9 @@ node_modules/.bin/esbuild --bundle --minify --format=iife --legal-comments=inlin
 # esbuild carries GLSL source indentation into the generated HTML. Remove
 # trailing blanks so the committed offline asset passes git diff --check.
 sed -i 's/[[:blank:]]*$//' "$root/workspace/viewer-bundle.js"
+# Keep the offline HTML and WebView asset self-contained, including the notices.
+{
+  printf '\n/*!\n'
+  cat THREE-LICENSE.txt FFLATE-LICENSE.txt
+  printf '\n*/\n'
+} >> "$root/workspace/viewer-bundle.js"

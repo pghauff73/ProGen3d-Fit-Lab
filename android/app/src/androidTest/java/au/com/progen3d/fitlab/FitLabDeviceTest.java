@@ -77,6 +77,27 @@ public final class FitLabDeviceTest {
         fail(message);
     }
 
+    @Test public void noisePanelChecksTheOriginalChairPixels() throws Exception {
+        awaitCondition("!!window.FitLabCloseField", "Pixel Field unavailable");
+        evaluate("document.getElementById('fieldHome').click(); true");
+        String frame="document.querySelector('#fieldContent iframe')?.contentDocument";
+        awaitCondition(frame+"?.getElementById('noise-status')?.textContent.includes('361 test pixels')",
+                "Calibration and test pixels unavailable");
+        assertEquals(Boolean.TRUE, evaluate(frame+".getElementById('noise-stats').textContent.includes('2.48')"));
+        assertEquals(Boolean.TRUE, evaluate("FitLabCloseField()"));
+    }
+
+    @Test public void studioLoadsWithPanoramaPickerAndCameraSettings() throws Exception {
+        awaitCondition("!!window.FitLabStudio && !!window.FitLabAndroid", "Studio did not load");
+        assertEquals(Boolean.TRUE, evaluate("typeof FitLabAndroid.pickStudioHDR==='function'"));
+        assumeTrue(Boolean.TRUE.equals(evaluate("!!document.createElement('canvas').getContext('webgl2')")));
+        evaluate("document.getElementById('studioHome').click(); true");
+        awaitCondition("!document.getElementById('stPNG').disabled", "Studio could not render");
+        evaluate("document.getElementById('stTablens').click(); true");
+        assertEquals(Boolean.TRUE, evaluate("document.getElementById('stNumberfov').valueAsNumber>0"));
+        assertEquals(Boolean.TRUE, evaluate("FitLabCloseStudio()"));
+    }
+
     @Test public void curveFitUsesNativeDepthAndPersistsSeparateRevision() throws Exception {
         assumeTrue(BuildConfig.NATIVE_SCREEN_ARRAY);
         assertTrue(NativeScreenArray.isAvailable());

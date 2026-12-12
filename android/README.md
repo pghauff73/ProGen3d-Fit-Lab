@@ -1,5 +1,9 @@
 # ProGen3D Fit Lab for Android
 
+## Version 0.7.0
+
+Open **Pixel Field** for the predictive noise maps or **Rendering studio** for camera matching, PBR materials, HDR cubemaps, shadows and OpenEXR export. See the [controls, study and build steps](../docs/pixel-field/studio.md).
+
 ## Version 0.6.0
 
 Run `python3 android/workspace/assemble.py --sync` from the repository root to refresh the standalone page and packaged assets. In Projects, choose a bundled study or add chair photos. Open **Pixel Field** in Photos or Patches and **Auto fit curves** in Photos or Result. The [workflow and validation report](../docs/pixel-field/README.md) explains camera roles, original-pixel reads, candidate comparison, export and rollback.

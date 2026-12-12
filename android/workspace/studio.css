@@ -1,0 +1,57 @@
+#studioDialog{width:100vw;max-width:100vw;background:#102334;color:#e6edf3;font:14px/1.4 system-ui;color-scheme:dark}
+#studioDialog button,#studioDialog select{min-height:40px;width:auto;max-width:100%;border:1px solid #41586b;background:#20384a;color:#edf3fb;padding:8px 12px;font-size:13px}
+#studioDialog button:hover,#studioDialog select:hover{border-color:#99d7d1}
+#studioDialog button[aria-pressed=true],#studioDialog #stPNG{background:#acede1;color:#173e41;border-color:transparent}
+.st-head,.st-foot,.st-tools,.st-actions,#stTabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px}
+.st-head{background:#102334;border-bottom:1px solid #2f4558}
+#studioTitle{letter-spacing:-.4px;font-size:19px;margin-right:10px}
+#stModel{color:#9db5c7;margin-right:auto}
+.st-body{flex:1;display:grid;grid-template-columns:minmax(0,1fr) clamp(336px,29%,430px);min-height:0}
+.st-space{display:flex;flex-direction:column;min-width:0;min-height:0}
+.st-tools{background:#172c3c}
+#stView{flex:1;min-width:110px}
+.st-stage{position:relative;min-height:0;flex:1;display:grid;place-items:center;background:#07131e;overflow:hidden}
+#stCrop{position:relative;overflow:hidden}
+#stCanvas,#stPhoto,#stGuides{position:absolute;width:100%;height:100%;inset:0;display:block;touch-action:none}
+#stPhoto,#stGuides{pointer-events:none}
+#stGuides{background:linear-gradient(to right,transparent calc(100% - 1px),#ffffffa1 0) 0 0 / 33.3333% 100%,linear-gradient(to bottom,transparent calc(100% - 1px),#ffffffa1 0) 0 0 / 100% 33.3333%}
+#stGPU{position:absolute;bottom:10px;left:12px;color:#edf8ff;background:#102334c9;border-radius:6px;padding:5px 9px;font:11px system-ui;pointer-events:none}
+.st-foot{font-size:12px;color:#c2d6df;justify-content:space-between}
+.st-panel{min-height:0;min-width:0;overflow:auto;background:#172c3c;border-left:1px solid #314758;scrollbar-color:#436075 transparent}
+#stTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;position:sticky;z-index:1;top:0;background:#172c3c;padding:12px}
+#studioDialog #stTabs button{padding:6px 0;font-size:12px}
+#stSettings{padding:0 18px;font-size:13px}
+#stSettings h3{font:650 15px system-ui;margin:15px 0 8px;color:#bbf0ea}
+#stSettings p,#stMessage{font:13px/1.45 system-ui;color:#b1cad7;margin:10px 0}
+.st-option{display:grid;grid-template-columns:1fr minmax(0,1fr) 62px;gap:8px;min-height:43px;align-items:center;border-bottom:1px solid #294153}
+.st-option span{font-weight:500}
+.st-option :is(select,input[type=color],input[type=checkbox]){grid-column:2/4;justify-self:end}
+#studioDialog .st-option select{min-height:36px;font-weight:500;max-width:100%}
+#studioDialog input{accent-color:#8ce0d1;min-width:0;margin:0}
+#studioDialog input[type=number]{background:#102334;color:#e3edf7;border:1px solid #3e576b;border-radius:5px;width:100%;padding:7px 3px;text-align:right;font:13px system-ui}
+#studioDialog input[type=range]{max-width:100%;height:32px;cursor:pointer}
+#studioDialog input[type=color]{width:58px;height:30px;background:transparent;border:none;cursor:pointer}
+#studioDialog input[type=checkbox]{height:18px;width:18px}
+#studioDialog label{display:flex;align-items:center;gap:7px}
+#stMessage{margin:0;padding:0 16px 14px;color:#c1f0eb}
+#studioDialog .st-actions button{padding:8px;font-size:12px}
+#stSettings .st-actions{padding:0}
+@media(max-width:800px){
+ .st-body{display:flex;flex-direction:column}
+ .st-space{flex:0 0 49%;min-height:166px}
+ .st-panel{flex:1;border-left:none;border-top:1px solid #3d5566}
+ .st-head,.st-tools,.st-foot{padding:6px 9px;gap:5px}
+ #stModel,#stHint{display:none}
+ #studioTitle{font-size:15px;margin:0 auto 0 0}
+ #studioDialog .st-head button,#studioDialog .st-tools :is(button,select){font-size:12px;padding:6px 8px;min-height:38px}
+ .st-foot{justify-content:space-around}
+ #studioDialog #stMix{width:92px;height:22px}
+ #stGPU{font-size:10px;padding:4px 7px;bottom:5px;left:6px}
+ #stTabs{padding:8px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .st-body{display:grid;grid-template-columns:minmax(0,1fr) 320px}
+ .st-head,.st-foot,.st-tools{padding:5px 9px}
+ #stHint{display:none}
+}
+@media(max-width:370px){#studioTitle{font-size:13px}#studioDialog .st-head button{padding:5px;font-size:11px}}

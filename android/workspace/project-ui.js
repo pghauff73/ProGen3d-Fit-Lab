@@ -437,6 +437,13 @@
     return view&&annotation?{anchors:annotation.anchors,width:view.previewWidth||view.sourceWidth||1,
       height:view.previewHeight||view.sourceHeight||1,camera:result.poses[view.id],fov:result.fov}:null;
   }
+  async function projectPlacement(p,model,patch){
+    const placement=FitLabTexture.placement(model.mesh,
+      {...patch,transform:patch.acceptedTransform||patch.transform},model.scale,
+      model.result?textureReference(p,model.result,patch):null);
+    placement.image=await loadImage(patch.texture.png);
+    return placement;
+  }
   async function renderStage(){
     if(app.hidden||$('projectWork').hidden||!session.project)return;
     const ticket=++drawCounter,view=activeView(),wantsPhoto=session.mode!=='mesh',model=selectedModel();
@@ -468,10 +475,7 @@
         let placement=null;
         if(textured){
           try{
-            placement=FitLabTexture.placement(model.mesh,
-              {...patch,transform:patch.acceptedTransform||patch.transform},model.scale,
-              model.result?textureReference(p,model.result,patch):null);
-            placement.image=await loadImage(patch.texture.png);
+            placement=await projectPlacement(p,model,patch);
           }catch{placement=null;}
         }
         if(drawCounter!==ticket)return;
@@ -599,6 +603,22 @@
   for(const node of app.querySelectorAll('[data-mark]'))node.onclick=()=>{session.marker=node.dataset.mark;renderWork();};
   for(const node of app.querySelectorAll('[data-view-mode]'))node.onclick=()=>{session.mode=node.dataset.viewMode;renderWork();};
   $('projectResetView').onclick=()=>{meshKey='';renderStage();};
+  $('studioProject').onclick=async()=>{
+    const p=session.project,model=selectedModel(),patch=model.result?.patch??p.patch;
+    let placement=null;
+    if(patch.texture&&patch.locked){
+      try{
+        placement=await projectPlacement(p,model,patch);
+      }catch{notify('Texture unavailable. Opening base materials.');placement=null}
+    }
+    if(session.project!==p)return;
+    const curves=window.FitLabSavedCurves(p);
+    const matching=curves && model.result===p.accepted && model.result?.inputRevision===p.inputRevision;
+    const views=currentViews().map(v=>({label:v.name,photo:v.url,
+      cam:{...resultPose(v,model),vfov_deg:model.fov,width:v.previewWidth||v.sourceWidth,height:v.previewHeight||v.sourceHeight}}));
+    window.FitLabStudio({name:p.name,mesh:model.mesh,views,placement,
+      paths:matching?Object.fromEntries(curves.changed.map(k=>[k,curves.paths[k]])):null});
+  };
   $('projectZoomIn').onclick=()=>viewer?.zoom(.84);
   $('projectZoomOut').onclick=()=>viewer?.zoom(1.18);
   $('projectWire').onclick=()=>{

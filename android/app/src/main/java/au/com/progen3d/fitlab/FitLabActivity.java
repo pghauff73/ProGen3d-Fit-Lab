@@ -46,9 +46,10 @@ public final class FitLabActivity extends Activity {
     private static final String LOCAL_ORIGIN = "https://fitlab.invalid/";
     private static final int SAVE_DOCUMENT = 73;
     private static final int PICK_FIELDS = 75;
+    private static final int PICK_HDR = 76;
     private static final int PICK_PATCH_PHOTOS = 74;
     private static final Pattern EXPORT_NAME =
-            Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._ -]*\\.(?:json|p3d|obj|mtl|png|zip|csv)");
+            Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._ -]*\\.(?:json|p3d|obj|mtl|png|zip|csv|exr)");
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private WebView web;
     private volatile LocalExports activeExports;
@@ -70,7 +71,7 @@ public final class FitLabActivity extends Activity {
             return;
         }
         handlingBack = true;
-        current.evaluateJavascript("Boolean(window.FitLabCloseExample?.() || window.FitLabCloseCurves?.() || window.FitLabCloseField?.() || window.FitLabCloseFlow?.() || window.FitLabCloseLegStudy?.() || window.FitLabProjectBack?.())", value -> {
+        current.evaluateJavascript("Boolean(window.FitLabCloseStudio?.() || window.FitLabCloseExample?.() || window.FitLabCloseCurves?.() || window.FitLabCloseField?.() || window.FitLabCloseFlow?.() || window.FitLabCloseLegStudy?.() || window.FitLabProjectBack?.())", value -> {
             handlingBack = false;
             if (!Boolean.parseBoolean(value)) FitLabActivity.super.onBackPressed();
         });
@@ -333,12 +334,22 @@ public final class FitLabActivity extends Activity {
     public final class LocalExports {
         @JavascriptInterface
         public void pickFields() {
+            pickDocument("application/json", PICK_FIELDS);
+        }
+
+        @JavascriptInterface
+        public void pickStudioHDR() {
+            // Android content providers use several different MIME types for Radiance.
+            pickDocument("*/*", PICK_HDR);
+        }
+
+        private void pickDocument(String mime, int request) {
             runOnUiThread(() -> {
                 if (this != activeExports || isFinishing()) return;
                 Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 open.addCategory(Intent.CATEGORY_OPENABLE);
-                open.setType("application/json");
-                try { startActivityForResult(open, PICK_FIELDS); }
+                open.setType(mime);
+                try { startActivityForResult(open, request); }
                 catch (ActivityNotFoundException ex) {
                     Toast.makeText(FitLabActivity.this, "File picker unavailable", Toast.LENGTH_SHORT).show();
                 }
@@ -356,7 +367,7 @@ public final class FitLabActivity extends Activity {
         @JavascriptInterface
         public boolean saveBinary(String name, String data) {
             if (data == null || data.length() > 24_000_000 || name == null
-                    || !(name.endsWith(".png") || name.endsWith(".zip"))) return false;
+                    || !(name.endsWith(".png") || name.endsWith(".zip") || name.endsWith(".exr"))) return false;
             try {
                 return stage(name, Base64.decode(data, Base64.NO_WRAP));
             } catch (IllegalArgumentException invalid) {
@@ -416,7 +427,7 @@ public final class FitLabActivity extends Activity {
             activePatchPhotos.picked(result, data);
             return;
         }
-        if (request == PICK_FIELDS && result == RESULT_OK && data != null && data.getData() != null) {
+        if ((request == PICK_FIELDS || request == PICK_HDR) && result == RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
             WebView target = web;
             writer.execute(() -> {
@@ -428,13 +439,17 @@ public final class FitLabActivity extends Activity {
                         if (out.size() + n > 8_000_000) throw new IOException();
                         out.write(block, 0, n);
                     }
-                    String quoted = JSONObject.quote(out.toString("UTF-8"));
+                    boolean hdr = request == PICK_HDR;
+                    String callback = hdr ? "window.FitLabStudioHDR" : "window.FitLabRestoreFields";
+                    String quoted = JSONObject.quote(hdr
+                            ? Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP) : out.toString("UTF-8"));
                     runOnUiThread(() -> {
                         if (target != null && target == web)
-                            target.evaluateJavascript("window.FitLabRestoreFields?.(" + quoted + ")", null);
+                            target.evaluateJavascript(callback + "?.(" + quoted + ")", null);
                     });
                 } catch (IOException | SecurityException ex) {
-                    runOnUiThread(() -> Toast.makeText(this, "Choose readable JSON up to 8 MB", Toast.LENGTH_LONG).show());
+                    runOnUiThread(() -> Toast.makeText(this, request == PICK_HDR
+                            ? "Choose a readable HDR panorama up to 8 MB" : "Choose readable JSON up to 8 MB", Toast.LENGTH_LONG).show());
                 }
             });
             return;

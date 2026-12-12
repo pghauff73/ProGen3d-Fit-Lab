@@ -16,15 +16,37 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
     page.click('#fieldHome')
     f=page.frame_locator('#fieldContent iframe')
     f.locator('#sample-count').get_by_text('64 / 64').wait_for(state='attached')
-    print('Home sample loaded',flush=True)
+    print(f.locator('#noise-status').inner_text(),flush=True)
+    assert '361 test pixels' in f.locator('#noise-status').inner_text()
+    assert f.locator('#noise-forecast dd').count()==6
+    assert f.locator('#noise-panel').evaluate('e=>e.scrollWidth<=e.clientWidth')
+    f.locator('#noise-channel').select_option('g')
+    f.locator('#noise-coverage').select_option('.95')
+    f.locator('#noise-threshold').fill('7.5')
+    f.locator('#noise-threshold').press('Tab')
+    f.locator('#noise-metric').select_option('thresholdRisk')
+    f.locator('#noise-map').click()
+    assert 'Observed' in f.locator('#noise-probe').inner_text()
+    assert '95.0%' in f.locator('#noise-forecast').inner_text()
+    assert '7.5' in f.locator('#noise-forecast').inner_text()
+    with page.expect_download() as event:
+        f.locator('#noise-export').click()
+    lines=event.value.path().read_text().splitlines()
+    assert len(lines)==6242 and ',check,g,' in lines[3121] and ',7.5,' in lines[3121]
+    f.locator('#noise-metric').select_option('grid-error')
     for n in [3,5,7,13,17,9]:
         f.locator('[data-size="'+str(n)+'"]').click()
+        assert f.locator('#noise-seam-export').is_disabled()==(n==3)
         assert f.locator('#sample-count').text_content()==str((n-1)**2)+' / '+str((n-1)**2)
     f.locator('#direction').select_option('signed_x_median')
     f.locator('#curvature-adjustment').check()
     f.locator('#two-radii').check()
     f.locator('#arc-count').select_option('3')
     f.locator('#export-curved-rgb').wait_for(state='visible')
+    with page.expect_download() as event:
+        f.locator('#noise-seam-export').click()
+    lines=event.value.path().read_text().splitlines()
+    assert len(lines)==65 and 'raw_y_z' in lines[0] and all(len(line.split(','))==14 for line in lines)
     with page.expect_download() as event:
         f.locator('#export').click()
     assert len(event.value.path().read_text().splitlines())==65

@@ -1,5 +1,7 @@
 # Pixel Field
 
+The [surface noise study](../docs/pixel-field/studio.md) describes the source-pixel predictor, empirical error intervals and uncorrected Y profile checks. Open **Chair seam** and scroll to **Surface noise & prediction**.
+
 Serve this directory as static files or run `python3 pixel-field/build.py` from the repository root to create the offline desktop HTML and a source archive. Run `node --test pixel-field/ridge.test.mjs pixel-field/tests/*.test.mjs` with Node 24. The tests cover all six sizes, fractional centres, both travel directions, signed radii and preservation of constant RGB under curved integration.
 
 The Winthrop example is byte-identical to the front photograph in the existing screen-array leg study. The landscape demo is from Unsplash and remains a separate photo asset. These photographs are outside the code license. Keep the photo credits and check distribution rights when publishing app-store media. Local analysis works without a server. No original user photos are transmitted.

@@ -1,9 +1,10 @@
+import {createStudio} from './studio.mjs';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-function meshMaterial(placement) {
-  const material = new THREE.MeshStandardMaterial({color:0xbb8052,roughness:.48,metalness:0});
+function meshMaterial(placement,Type=THREE.MeshStandardMaterial) {
+  const material = new Type({color:0xbb8052,roughness:.48,metalness:0});
   if (!placement) return material;
   const texture = new THREE.Texture(placement.image);
   texture.flipY = false;
@@ -160,4 +161,4 @@ function create(canvas,onStatus) {
     renderer.dispose();
   }};
 }
-globalThis.FitLabViewer={create};
+globalThis.FitLabViewer={create,studio:(canvas,model,report)=>createStudio(canvas,model,report,meshMaterial)};
