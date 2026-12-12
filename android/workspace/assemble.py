@@ -16,9 +16,14 @@ def assets():
     field = runpy.run_path(str(project.parent/'pixel-field/build.py'))['html']
     data = {'field':field.replace('<html lang="en">','<html class="embedded" lang="en">')}
     engine = project.parent / 'screen-array'
+    for key, folder in [('clock','orange-clock'), ('table','pedestal-table')]:
+        viewer = (engine / 'examples' / folder / (key+'.html')).read_text(encoding='utf8')
+        if 'window.fitLabExport' not in viewer:
+            raise ValueError('Missing mobile export in '+folder)
+        data[key] = viewer
     example = engine / 'examples/automatic-chair'
     source = json.loads((example / 'study.json').read_text(encoding='utf8'))
-    chair = {k: source[k] for k in ('paths','wire','grammar')}
+    chair = {k: source[k] for k in ('paths','wire','grammar','rings')}
     with (example / 'silhouettes.csv').open() as scores:
         iou = list(csv.DictReader(scores))
     with (example / 'held-out-views.csv').open() as checks:

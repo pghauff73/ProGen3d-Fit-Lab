@@ -81,11 +81,18 @@
    <div class="project-actions">
     <button id="projectNew" class="project-primary">New chair project</button>
     <button id="projectSample">Open sample</button>
-    <button id="curveHome">Auto fit · Dining chair</button>
-    <button id="fieldHome">Pixel Field · Chair seam</button>
     <button id="flowHome" hidden>Inspect connected pixels</button>
     <button id="legStudyHome" hidden>Match bundled chair legs</button>
    </div>
+   <section class="examples" aria-labelledby="examplesLabel">
+    <h2 id="examplesLabel">Offline examples</h2>
+    <div class="example-choices">
+      <button id="curveHome"><b>Dining chair</b><span>Auto fit 3D curves · 10 views</span></button>
+      <button id="fieldHome"><b>Pixel Field</b><span>Trace a chair seam · 6 grid sizes</span></button>
+      <button id="clockHome"><b>Orange clock</b><span>Set the time · play the recorded tick</span></button>
+      <button id="tableHome"><b>Pedestal table</b><span>Match 18 views · adjust the model</span></button>
+    </div>
+   </section>
   </section>
   <section id="projectEditorScreen" class="project-editor" hidden>
    <nav class="project-steps" aria-label="Project workflow">
@@ -253,6 +260,10 @@
  <p id="projectStatus" class="project-status" role="status" hidden></p>
 </section>
 
+<dialog class="lab-window" id="exampleDialog" aria-labelledby="exampleTitle">
+  <div class="lab-bar"><strong id="exampleTitle"></strong><span id="exampleStatus" role="status"></span><button id="exampleClose">Close</button></div>
+  <div id="exampleContent"></div>
+</dialog>
 <dialog class="lab-window" id="curveDialog" aria-labelledby="curveTitle">
   <div class="lab-bar"><strong id="curveTitle">Auto fit · 3D Bézier curves</strong><button id="curveClose">Close</button></div>
   <div class="curve-body">
@@ -266,6 +277,11 @@
         <label><input id="curveOverlay" type="checkbox" checked> Original</label>
         <label><input id="curveDots" type="checkbox" checked> Samples</label>
         <label><input id="curveHandles" type="checkbox"> 3D handles</label>
+      </div>
+      <div class="lab-line" id="curveAngles" hidden>
+        <label><input id="curveSolid" type="checkbox" checked> Chair surface</label>
+        <label>Yaw ° <input type="number" id="curveYaw" value="-35" step="5"></label>
+        <label>Tilt ° <input type="number" id="curvePitch" value="20" step="5" min="-90" max="90"></label>
       </div>
       <p class="curve-key"><b>Original</b> · <b>Fitted</b> · navy fit points · orange check points · purple linked traces</p>
     </section>
@@ -314,4 +330,5 @@ self.onmessage = ({data}) => {
 <script>/* @include flow-ui.js */</script>
 <script>/* @include field-ui.js */</script>
 <script>/* @include curve-ui.js */</script>
+<script>/* @include examples.js */</script>
 </body></html>

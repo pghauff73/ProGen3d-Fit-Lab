@@ -136,6 +136,7 @@
     const p=session.project;
     $('projectName').value=p.name;
     $('projectAdd').disabled=p.views.length>=8||Boolean(openImport);
+    $('curveProject').disabled=p.views.filter(v=>v.role==='fit').length<2;
     $('fieldGallery').disabled=$('projectReview').disabled=!p.views.length;
     const cards=$('projectGallery');
     cards.replaceChildren();

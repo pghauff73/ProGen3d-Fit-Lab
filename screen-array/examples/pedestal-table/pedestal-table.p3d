@@ -1,0 +1,110 @@
+# Pedestal table, Y up. Source diameter = 1. Feet at 90 degree intervals.
+# Table(top diameter scale, total height scale, post girth scale, foot reach scale, foot width scale)
+Start -> R surfaceAmbient (0.68 0.68) Light(Key type(Directional) direction(0.4 -0.85 -0.4) lux(315) shadow(on)) Table(1 1 1 1 1)
+Table(d h p r w) -> [ Object(id(DiningTable) name(DiningTable) class(TableAssembly) taxonomy(Furniture Table)) [
+ [ Object(id(Top) name(Top) class(TablePart) taxonomy(Furniture Table)) [ DiskTop(d h) ] ]
+ [ Object(id(LowerBlock) name(LowerBlock) class(TablePart) taxonomy(Furniture Table)) [ DiskLowerBlock(p h) DiskButton(p h) ] ]
+ [ Object(id(UpperBlock) name(UpperBlock) class(TablePart) taxonomy(Furniture Table)) [ DiskUpperBlock(p h) ] ]
+ [ Object(id(Turning) name(Turning) class(TablePart) taxonomy(Furniture Table)) [ DiskTurning(p h) ] ]
+ [ Object(id(East) name(East) class(TablePart) taxonomy(Furniture Table)) [ A(0 1) FootRail(r h w) ] ]
+ [ Object(id(South) name(South) class(TablePart) taxonomy(Furniture Table)) [ A(90 1) FootRail(r h w) ] ]
+ [ Object(id(West) name(West) class(TablePart) taxonomy(Furniture Table)) [ A(180 1) FootRail(r h w) ] ]
+ [ Object(id(North) name(North) class(TablePart) taxonomy(Furniture Table)) [ A(270 1) FootRail(r h w) ] ]
+ ] ]
+DiskTop(rr hh) -> [ A(0-90 0) !I(Loft(
+ section(0.5792212*hh Circle 0.489*rr 64)
+ section(0.5799959*hh Circle 0.495*rr 64)
+ section(0.5828361*hh Circle 0.498*rr 64)
+ section(0.5874838*hh Circle 0.4997*rr 64)
+ section(0.5918733*hh Circle 0.5*rr 64)
+ section(0.5962627*hh Circle 0.4986*rr 64)
+ section(0.599103*hh Circle 0.4955*rr 64)
+ section(0.600394*hh Circle 0.492*rr 64)
+ section(0.6009104*hh Circle 0.489*rr 64)
+ section(0.6012719*hh Circle 0.4875*rr 64)
+ section(0.6027179*hh Circle 0.4874*rr 64)
+ section(0.6042671*hh Circle 0.4867*rr 64)
+ section(0.6050417*hh Circle 0.485*rr 64)
+ cap(all)) material(amberwarmwood) 1 1) ]
+DiskLowerBlock(rr hh) -> [ A(22.5 1) A(0-90 0) !I(Loft(
+ section(0.0635*hh Circle 0.085*rr 8)
+ section(0.0705*hh Circle 0.092*rr 8)
+ section(0.2435*hh Circle 0.092*rr 8)
+ section(0.2535*hh Circle 0.087*rr 8)
+ section(0.2595*hh Circle 0.082*rr 8)
+ cap(all)) material(amberwarmwood) 1 1) ]
+DiskUpperBlock(rr hh) -> [ A(22.5 1) A(0-90 0) !I(Loft(
+ section(0.4315*hh Circle 0.081*rr 8)
+ section(0.4425*hh Circle 0.092*rr 8)
+ section(0.5445*hh Circle 0.092*rr 8)
+ section(0.5794212*hh Circle 0.099*rr 8)
+ cap(all)) material(amberwarmwood) 1 1) ]
+DiskButton(rr hh) -> [ A(0-90 0) !I(Loft(
+ section(0.0485*hh Circle 0.071*rr 48)
+ section(0.0505*hh Circle 0.078*rr 48)
+ section(0.0545*hh Circle 0.082*rr 48)
+ section(0.0605*hh Circle 0.083*rr 48)
+ section(0.0655*hh Circle 0.082*rr 48)
+ section(0.0685*hh Circle 0.079*rr 48)
+ cap(all)) material(amberwarmwood) 1 1) ]
+DiskTurning(rr hh) -> [ A(0-90 0) !I(Loft(
+ section(0.2535*hh Circle 0.08*rr 48)
+ section(0.2605*hh Circle 0.079*rr 48)
+ section(0.2615968*hh Circle 0.0772528*rr 48)
+ section(0.2627137*hh Circle 0.0801378*rr 48)
+ section(0.2652021*hh Circle 0.0823996*rr 48)
+ section(0.2686239*hh Circle 0.0836397*rr 48)
+ section(0.2723761*hh Circle 0.0836397*rr 48)
+ section(0.2757979*hh Circle 0.0823996*rr 48)
+ section(0.2782863*hh Circle 0.0801378*rr 48)
+ section(0.2794032*hh Circle 0.0772528*rr 48)
+ section(0.2795968*hh Circle 0.0764528*rr 48)
+ section(0.2807137*hh Circle 0.0793378*rr 48)
+ section(0.2832021*hh Circle 0.0815996*rr 48)
+ section(0.2866239*hh Circle 0.0828397*rr 48)
+ section(0.2903761*hh Circle 0.0828397*rr 48)
+ section(0.2937979*hh Circle 0.0815996*rr 48)
+ section(0.2962863*hh Circle 0.0793378*rr 48)
+ section(0.2974032*hh Circle 0.0764528*rr 48)
+ section(0.2984*hh Circle 0.0775*rr 48)
+ section(0.3038223*hh Circle 0.0802317*rr 48)
+ section(0.3092633*hh Circle 0.0821003*rr 48)
+ section(0.3147448*hh Circle 0.083216*rr 48)
+ section(0.3202881*hh Circle 0.083689*rr 48)
+ section(0.3259148*hh Circle 0.0836296*rr 48)
+ section(0.3316464*hh Circle 0.083148*rr 48)
+ section(0.3375044*hh Circle 0.0823544*rr 48)
+ section(0.3435103*hh Circle 0.081359*rr 48)
+ section(0.3496856*hh Circle 0.080272*rr 48)
+ section(0.3560519*hh Circle 0.0792037*rr 48)
+ section(0.3626305*hh Circle 0.0782643*rr 48)
+ section(0.3694432*hh Circle 0.077564*rr 48)
+ section(0.3765113*hh Circle 0.077213*rr 48)
+ section(0.3838564*hh Circle 0.0773216*rr 48)
+ section(0.3915*hh Circle 0.078*rr 48)
+ section(0.3925968*hh Circle 0.0766528*rr 48)
+ section(0.3937137*hh Circle 0.0795378*rr 48)
+ section(0.3962021*hh Circle 0.0817996*rr 48)
+ section(0.3996239*hh Circle 0.0830397*rr 48)
+ section(0.4033761*hh Circle 0.0830397*rr 48)
+ section(0.4067979*hh Circle 0.0817996*rr 48)
+ section(0.4092863*hh Circle 0.0795378*rr 48)
+ section(0.4104032*hh Circle 0.0766528*rr 48)
+ section(0.4125968*hh Circle 0.0774528*rr 48)
+ section(0.4137137*hh Circle 0.0803378*rr 48)
+ section(0.4162021*hh Circle 0.0825996*rr 48)
+ section(0.4196239*hh Circle 0.0838397*rr 48)
+ section(0.4233761*hh Circle 0.0838397*rr 48)
+ section(0.4267979*hh Circle 0.0825996*rr 48)
+ section(0.4292863*hh Circle 0.0803378*rr 48)
+ section(0.4304032*hh Circle 0.0774528*rr 48)
+ section(0.4345*hh Circle 0.08*rr 48)
+ cap(all)) material(amberwarmwood) 1 1) ]
+FootRail(reach ht span) -> [ !I(Loft(
+ section(-0.0148*span Polygon 0.0751*reach 0.1063498*ht 0.0817553*reach 0.105503*ht 0.0900765*reach 0.1034245*ht 0.0981339*reach 0.1004563*ht 0.1059708*reach 0.0966969*ht 0.1136346*reach 0.0922713*ht 0.1211868*reach 0.0872916*ht 0.1360674*reach 0.0761916*ht 0.1587276*reach 0.0582434*ht 0.166529*reach 0.0523762*ht 0.1745402*reach 0.046741*ht 0.1827997*reach 0.0414512*ht 0.1913396*reach 0.036623*ht 0.2085855*reach 0.0286163*ht 0.2243961*reach 0.0225266*ht 0.2394291*reach 0.0177011*ht 0.2611788*reach 0.0115367*ht 0.2755614*reach 0.0072356*ht 0.2897406*reach 0.0021*ht 0.3398477*reach 0.0021*ht 0.3426848*reach 0.0050801*ht 0.345098*reach 0.0092421*ht 0.3466521*reach 0.014036*ht 0.3473347*reach 0.0193511*ht 0.3471343*reach 0.0250572*ht 0.3460465*reach 0.0310141*ht 0.3440747*reach 0.0370793*ht 0.3412272*reach 0.0431111*ht 0.3375155*reach 0.0489701*ht 0.3329528*reach 0.0545195*ht 0.3275523*reach 0.059625*ht 0.3213261*reach 0.0641546*ht 0.3142839*reach 0.0679779*ht 0.3064325*reach 0.0709644*ht 0.2977758*reach 0.0729823*ht 0.2882544*reach 0.0739027*ht 0.2654428*reach 0.07452*ht 0.2558048*reach 0.0749961*ht 0.247142*reach 0.0759245*ht 0.2392983*reach 0.0775244*ht 0.2321377*reach 0.0800318*ht 0.2255599*reach 0.0836785*ht 0.219482*reach 0.0886633*ht 0.2137958*reach 0.0951586*ht 0.2083532*reach 0.1033473*ht 0.2029869*reach 0.1134409*ht 0.197616*reach 0.1254781*ht 0.1915382*reach 0.1350958*ht 0.1853493*reach 0.143989*ht 0.1790768*reach 0.1520965*ht 0.1726858*reach 0.159456*ht 0.1661404*reach 0.1661058*ht 0.1594039*reach 0.1720846*ht 0.1524378*reach 0.1774305*ht 0.1452026*reach 0.1821809*ht 0.1376577*reach 0.1863706*ht 0.1297619*reach 0.190032*ht 0.1214747*reach 0.193194*ht 0.1127564*reach 0.195882*ht 0.1035686*reach 0.1981178*ht 0.093874*reach 0.1999193*ht 0.0836362*reach 0.2013184*ht 0.0751*reach 0.2021779*ht)
+ section(-0.014*span Polygon 0.0734*reach 0.1048523*ht 0.0814409*reach 0.1038293*ht 0.0895778*reach 0.1017969*ht 0.0974798*reach 0.0988896*ht 0.1051918*reach 0.0951943*ht 0.1127597*reach 0.0908284*ht 0.1202319*reach 0.0859056*ht 0.1350572*reach 0.0748541*ht 0.1577196*reach 0.0569112*ht 0.1655638*reach 0.0510131*ht 0.1736307*reach 0.0453393*ht 0.1819642*reach 0.0400021*ht 0.1906072*reach 0.0351148*ht 0.2079663*reach 0.0270531*ht 0.2238695*reach 0.0209241*ht 0.2389638*reach 0.0160749*ht 0.2607126*reach 0.0099033*ht 0.2750283*reach 0.0056206*ht 0.2894422*reach 0.0004*ht 0.3405765*reach 0.0004*ht 0.3440546*reach 0.0040536*ht 0.3466593*reach 0.0085459*ht 0.348318*reach 0.0136624*ht 0.3490385*reach 0.0192722*ht 0.3488289*reach 0.0252407*ht 0.3476984*reach 0.0314315*ht 0.3456581*reach 0.0377075*ht 0.3427196*reach 0.043932*ht 0.3388954*reach 0.0499687*ht 0.3341982*reach 0.0556816*ht 0.3286408*reach 0.0609354*ht 0.3222356*reach 0.0655952*ht 0.3149948*reach 0.0695263*ht 0.3069299*reach 0.072594*ht 0.2980517*reach 0.0746636*ht 0.2883593*reach 0.0756005*ht 0.2655046*reach 0.076219*ht 0.255925*reach 0.0766914*ht 0.2473803*reach 0.0776061*ht 0.239722*reach 0.0791665*ht 0.2328054*reach 0.0815862*ht 0.2264929*reach 0.0850832*ht 0.2206498*reach 0.0898726*ht 0.215137*reach 0.0961672*ht 0.2098073*reach 0.1041833*ht 0.2045104*reach 0.1141442*ht 0.199112*reach 0.126241*ht 0.1929441*reach 0.1359997*ht 0.1867064*reach 0.1449621*ht 0.1803748*reach 0.1531455*ht 0.1739136*reach 0.1605859*ht 0.1672865*reach 0.1673192*ht 0.1604575*reach 0.1733811*ht 0.1533899*reach 0.1788065*ht 0.1460469*reach 0.1836295*ht 0.1383917*reach 0.1878827*ht 0.130387*reach 0.1915969*ht 0.121996*reach 0.194801*ht 0.1131818*reach 0.1975211*ht 0.103908*reach 0.1997803*ht 0.0941381*reach 0.2015981*ht 0.083836*reach 0.2030069*ht 0.0734*reach 0.2040577*ht)
+ section(-0.0125*span Polygon 0.073*reach 0.1045*ht 0.081367*reach 0.1034355*ht 0.0894605*reach 0.1014139*ht 0.0973259*reach 0.0985209*ht 0.1050086*reach 0.0948407*ht 0.1125539*reach 0.0904888*ht 0.1200072*reach 0.0855794*ht 0.1348195*reach 0.0745394*ht 0.1574824*reach 0.0565978*ht 0.1653367*reach 0.0506923*ht 0.1734166*reach 0.0450095*ht 0.1817676*reach 0.0396611*ht 0.1904349*reach 0.03476*ht 0.2078206*reach 0.0266853*ht 0.2237456*reach 0.0205471*ht 0.2388543*reach 0.0156923*ht 0.2606029*reach 0.009519*ht 0.2749028*reach 0.0052406*ht 0.289372*reach 0*ht 0.340748*reach 0*ht 0.3443769*reach 0.003812*ht 0.3470267*reach 0.008382*ht 0.34871*reach 0.0135744*ht 0.3494394*reach 0.0192536*ht 0.3492276*reach 0.0252839*ht 0.3480871*reach 0.0315297*ht 0.3460306*reach 0.0378553*ht 0.3430707*reach 0.0441252*ht 0.3392201*reach 0.0502036*ht 0.3344912*reach 0.055955*ht 0.3288969*reach 0.0612437*ht 0.3224496*reach 0.0659341*ht 0.3151621*reach 0.0698906*ht 0.3070469*reach 0.0729775*ht 0.2981167*reach 0.0750592*ht 0.288384*reach 0.076*ht 0.2655191*reach 0.0766187*ht 0.2559533*reach 0.0770903*ht 0.2474364*reach 0.0780018*ht 0.2398216*reach 0.0795529*ht 0.2329625*reach 0.081952*ht 0.2267124*reach 0.0854138*ht 0.2209246*reach 0.0901573*ht 0.2154525*reach 0.0964046*ht 0.2101495*reach 0.1043801*ht 0.2048688*reach 0.1143098*ht 0.199464*reach 0.1264206*ht 0.1932749*reach 0.1362125*ht 0.1870257*reach 0.1451911*ht 0.1806802*reach 0.1533923*ht 0.1742025*reach 0.1608517*ht 0.1675562*reach 0.1676047*ht 0.1607054*reach 0.1736862*ht 0.1536139*reach 0.1791303*ht 0.1462456*reach 0.1839703*ht 0.1385644*reach 0.1882384*ht 0.1305341*reach 0.1919651*ht 0.1221187*reach 0.1951791*ht 0.113282*reach 0.1979068*ht 0.1039878*reach 0.2001715*ht 0.0942002*reach 0.2019931*ht 0.083883*reach 0.2034042*ht 0.073*reach 0.2045*ht)
+ section(0.0125*span Polygon 0.073*reach 0.1045*ht 0.081367*reach 0.1034355*ht 0.0894605*reach 0.1014139*ht 0.0973259*reach 0.0985209*ht 0.1050086*reach 0.0948407*ht 0.1125539*reach 0.0904888*ht 0.1200072*reach 0.0855794*ht 0.1348195*reach 0.0745394*ht 0.1574824*reach 0.0565978*ht 0.1653367*reach 0.0506923*ht 0.1734166*reach 0.0450095*ht 0.1817676*reach 0.0396611*ht 0.1904349*reach 0.03476*ht 0.2078206*reach 0.0266853*ht 0.2237456*reach 0.0205471*ht 0.2388543*reach 0.0156923*ht 0.2606029*reach 0.009519*ht 0.2749028*reach 0.0052406*ht 0.289372*reach 0*ht 0.340748*reach 0*ht 0.3443769*reach 0.003812*ht 0.3470267*reach 0.008382*ht 0.34871*reach 0.0135744*ht 0.3494394*reach 0.0192536*ht 0.3492276*reach 0.0252839*ht 0.3480871*reach 0.0315297*ht 0.3460306*reach 0.0378553*ht 0.3430707*reach 0.0441252*ht 0.3392201*reach 0.0502036*ht 0.3344912*reach 0.055955*ht 0.3288969*reach 0.0612437*ht 0.3224496*reach 0.0659341*ht 0.3151621*reach 0.0698906*ht 0.3070469*reach 0.0729775*ht 0.2981167*reach 0.0750592*ht 0.288384*reach 0.076*ht 0.2655191*reach 0.0766187*ht 0.2559533*reach 0.0770903*ht 0.2474364*reach 0.0780018*ht 0.2398216*reach 0.0795529*ht 0.2329625*reach 0.081952*ht 0.2267124*reach 0.0854138*ht 0.2209246*reach 0.0901573*ht 0.2154525*reach 0.0964046*ht 0.2101495*reach 0.1043801*ht 0.2048688*reach 0.1143098*ht 0.199464*reach 0.1264206*ht 0.1932749*reach 0.1362125*ht 0.1870257*reach 0.1451911*ht 0.1806802*reach 0.1533923*ht 0.1742025*reach 0.1608517*ht 0.1675562*reach 0.1676047*ht 0.1607054*reach 0.1736862*ht 0.1536139*reach 0.1791303*ht 0.1462456*reach 0.1839703*ht 0.1385644*reach 0.1882384*ht 0.1305341*reach 0.1919651*ht 0.1221187*reach 0.1951791*ht 0.113282*reach 0.1979068*ht 0.1039878*reach 0.2001715*ht 0.0942002*reach 0.2019931*ht 0.083883*reach 0.2034042*ht 0.073*reach 0.2045*ht)
+ section(0.014*span Polygon 0.0734*reach 0.1048523*ht 0.0814409*reach 0.1038293*ht 0.0895778*reach 0.1017969*ht 0.0974798*reach 0.0988896*ht 0.1051918*reach 0.0951943*ht 0.1127597*reach 0.0908284*ht 0.1202319*reach 0.0859056*ht 0.1350572*reach 0.0748541*ht 0.1577196*reach 0.0569112*ht 0.1655638*reach 0.0510131*ht 0.1736307*reach 0.0453393*ht 0.1819642*reach 0.0400021*ht 0.1906072*reach 0.0351148*ht 0.2079663*reach 0.0270531*ht 0.2238695*reach 0.0209241*ht 0.2389638*reach 0.0160749*ht 0.2607126*reach 0.0099033*ht 0.2750283*reach 0.0056206*ht 0.2894422*reach 0.0004*ht 0.3405765*reach 0.0004*ht 0.3440546*reach 0.0040536*ht 0.3466593*reach 0.0085459*ht 0.348318*reach 0.0136624*ht 0.3490385*reach 0.0192722*ht 0.3488289*reach 0.0252407*ht 0.3476984*reach 0.0314315*ht 0.3456581*reach 0.0377075*ht 0.3427196*reach 0.043932*ht 0.3388954*reach 0.0499687*ht 0.3341982*reach 0.0556816*ht 0.3286408*reach 0.0609354*ht 0.3222356*reach 0.0655952*ht 0.3149948*reach 0.0695263*ht 0.3069299*reach 0.072594*ht 0.2980517*reach 0.0746636*ht 0.2883593*reach 0.0756005*ht 0.2655046*reach 0.076219*ht 0.255925*reach 0.0766914*ht 0.2473803*reach 0.0776061*ht 0.239722*reach 0.0791665*ht 0.2328054*reach 0.0815862*ht 0.2264929*reach 0.0850832*ht 0.2206498*reach 0.0898726*ht 0.215137*reach 0.0961672*ht 0.2098073*reach 0.1041833*ht 0.2045104*reach 0.1141442*ht 0.199112*reach 0.126241*ht 0.1929441*reach 0.1359997*ht 0.1867064*reach 0.1449621*ht 0.1803748*reach 0.1531455*ht 0.1739136*reach 0.1605859*ht 0.1672865*reach 0.1673192*ht 0.1604575*reach 0.1733811*ht 0.1533899*reach 0.1788065*ht 0.1460469*reach 0.1836295*ht 0.1383917*reach 0.1878827*ht 0.130387*reach 0.1915969*ht 0.121996*reach 0.194801*ht 0.1131818*reach 0.1975211*ht 0.103908*reach 0.1997803*ht 0.0941381*reach 0.2015981*ht 0.083836*reach 0.2030069*ht 0.0734*reach 0.2040577*ht)
+ section(0.0148*span Polygon 0.0751*reach 0.1063498*ht 0.0817553*reach 0.105503*ht 0.0900765*reach 0.1034245*ht 0.0981339*reach 0.1004563*ht 0.1059708*reach 0.0966969*ht 0.1136346*reach 0.0922713*ht 0.1211868*reach 0.0872916*ht 0.1360674*reach 0.0761916*ht 0.1587276*reach 0.0582434*ht 0.166529*reach 0.0523762*ht 0.1745402*reach 0.046741*ht 0.1827997*reach 0.0414512*ht 0.1913396*reach 0.036623*ht 0.2085855*reach 0.0286163*ht 0.2243961*reach 0.0225266*ht 0.2394291*reach 0.0177011*ht 0.2611788*reach 0.0115367*ht 0.2755614*reach 0.0072356*ht 0.2897406*reach 0.0021*ht 0.3398477*reach 0.0021*ht 0.3426848*reach 0.0050801*ht 0.345098*reach 0.0092421*ht 0.3466521*reach 0.014036*ht 0.3473347*reach 0.0193511*ht 0.3471343*reach 0.0250572*ht 0.3460465*reach 0.0310141*ht 0.3440747*reach 0.0370793*ht 0.3412272*reach 0.0431111*ht 0.3375155*reach 0.0489701*ht 0.3329528*reach 0.0545195*ht 0.3275523*reach 0.059625*ht 0.3213261*reach 0.0641546*ht 0.3142839*reach 0.0679779*ht 0.3064325*reach 0.0709644*ht 0.2977758*reach 0.0729823*ht 0.2882544*reach 0.0739027*ht 0.2654428*reach 0.07452*ht 0.2558048*reach 0.0749961*ht 0.247142*reach 0.0759245*ht 0.2392983*reach 0.0775244*ht 0.2321377*reach 0.0800318*ht 0.2255599*reach 0.0836785*ht 0.219482*reach 0.0886633*ht 0.2137958*reach 0.0951586*ht 0.2083532*reach 0.1033473*ht 0.2029869*reach 0.1134409*ht 0.197616*reach 0.1254781*ht 0.1915382*reach 0.1350958*ht 0.1853493*reach 0.143989*ht 0.1790768*reach 0.1520965*ht 0.1726858*reach 0.159456*ht 0.1661404*reach 0.1661058*ht 0.1594039*reach 0.1720846*ht 0.1524378*reach 0.1774305*ht 0.1452026*reach 0.1821809*ht 0.1376577*reach 0.1863706*ht 0.1297619*reach 0.190032*ht 0.1214747*reach 0.193194*ht 0.1127564*reach 0.195882*ht 0.1035686*reach 0.1981178*ht 0.093874*reach 0.1999193*ht 0.0836362*reach 0.2013184*ht 0.0751*reach 0.2021779*ht)
+ cap(all)) material(amberwarmwood) 1 1) ]

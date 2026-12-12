@@ -1,5 +1,9 @@
 # ProGen3D Fit Lab
 
+## Pixel Field and automatic chair fitting
+
+Fit Lab 0.6.0 adds original-pixel measurements, signed multi-radius grids, ridge history and automatic 3D Bézier candidates to the Android and browser workspace. Open the [quick start, experiments and build instructions](docs/pixel-field/README.md) for the dining chair, clock and pedestal table. The ten-view chair improves on reserved points but loses accuracy when whole cameras are withheld. Review each proposal before saving.
+
 This repository collects the `screen-array` CPU renderer and multi-image fitting tools from ProGen3D Fit Lab.
 
 - Source and build instructions: [`screen-array/README.md`](screen-array/README.md)
