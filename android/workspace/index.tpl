@@ -77,14 +77,15 @@
  <main id="projectContent" class="project-content">
   <section id="projectListScreen" class="project-page">
    <div id="startPane">
-    <label class="object-type"><span>Fitting category</span><select id="startType"></select></label>
+
     <section class="production-hero">
      <h1>Photos<br>to 3D</h1>
      <p id="photoHint">1–8 views · Auto fit</p>
      <button id="quickPhotos" class="project-primary"><i data-icon="plus"></i>Add photos</button>
      <button id="quickCamera"><i data-icon="camera"></i>Camera</button>
     </section>
-    <label class="coach-switch"><input id="startAuto" type="checkbox" checked> Fit automatically after capture or import</label>
+    <label class="object-type"><span>Fit method</span><select id="startType"></select></label>
+    <label class="coach-switch"><input id="startAuto"  type="checkbox" checked> Fit automatically after capture or import</label>
     <button id="askHome" data-ask><i data-icon="ai"></i>Ask Fit Lab AI<i data-icon="arrow"></i></button>
    </div>
    <section id="homeLibrary">
@@ -116,11 +117,22 @@
   <section id="projectEditorScreen" class="project-editor" hidden>
    <section id="objectFlow" class="project-page" hidden>
     <div class="object-title"><label>Fit method<select id="objectType"></select></label><label>Depth / height<input type="number" id="objectDepth" placeholder="Auto" min="0.01" max="5" step=".01"></label></div>
-    <nav id="objectSteps" aria-label="Automatic fitting progress"><i aria-hidden="true">▼</i><span>Photos</span><span>Outlines</span><span>Fit</span><span>Check</span><span>Grammar</span></nav>
+    <details id="referenceOptions" class="fit-fold"><summary>Scale and camera reference</summary>
+     <label>Object height in mm (optional)<input id="sizeMM" type="number" placeholder="Relative units" min="1" max="100000" step="any"></label>
+     <label class="coach-switch"><input id="useSquare" type="checkbox"> Fit using a ground square</label>
+     <div id="squareControls" hidden>
+      <p>Centre the object on a level square. Keep the same lens, zoom and image orientation. Mark the same four corners on every photo. This method fits a convex envelope for each height.</p>
+      <label>Square side / object height<input id="sideRatio" type="number" min=".05" max="8" step="any" value="1"></label>
+      <label>Vertical FOV in degrees<input id="manualLens" type="number" min="12" max="125" step="any" placeholder="Estimate from photos"></label>
+     </div>
+    </details>
+    <nav id="objectSteps"  aria-label="Automatic fitting progress"><i aria-hidden="true">▼</i><span>Photos</span><span>Outlines</span><span>Fit</span><span>Check</span><span>Grammar</span></nav>
     <div class="run-state" id="objectState" role="status"></div>
+    <div id="fixActions" class="object-row" hidden></div>
     <div id="objectActions"><button id="objectRun" class="project-primary">Run auto fit</button><button id="objectStop" hidden>Stop</button><button id="objectCapture"><i data-icon="camera"></i> Camera</button><button id="objectAdd">+ Photos</button></div>
     <div id="objectLive" hidden><canvas id="objectScan" aria-label="Current object outline"></canvas><ol id="objectLog"></ol></div>
     <div id="objectResult" hidden>
+     <section id="evidenceCard" aria-live="polite"></section>
      <div class="result-head"><h2 id="objectTitle">Fit result</h2><b id="objectScore"></b></div>
      <div class="solid-view"><canvas id="solidCanvas" aria-label="Fitted solid. Drag to orbit and pinch to zoom"></canvas><button id="solidReset" aria-label="Recenter 3D view">↺</button></div>
      <div class="object-row"><button id="solidStudio" class="project-primary">3D Studio</button><button id="solidMotion">Motion</button><button id="solidEdit">Grammar</button></div>
@@ -143,6 +155,7 @@
     <aside id="projectJob" class="project-panel project-job" role="status" hidden>
       <strong id="projectJobText">Fitting chair</strong><progress id="projectProgress"></progress><button id="projectCancel">Cancel</button>
     </aside>
+   <div id="chairRecovery" class="object-row"></div>
    <div id="projectPhotos" class="project-page">
     <div class="project-section-head">
      <div><h2>Project photos</h2><p><span id="viewsHint">Include front, side and rear angles. Keep the seat, back and feet visible.</span></p></div>
@@ -150,7 +163,8 @@
      <button id="projectAdd" class="project-primary">Add photos</button>
      <input type="file" id="projectFiles" accept="image/*" multiple hidden>
     </div>
-    <label class="coach-switch"><input id="projectAuto" type="checkbox"> Fit automatically after adding views</label>
+    <div class="object-row" id="routeActions"><button id="changeRoute">Switch fitting method</button><button id="addCheck">Add check view</button></div>
+    <label class="coach-switch"><input id="projectAuto"  type="checkbox"> Fit automatically after adding views</label>
     <label class="project-field">Project name <input id="projectName" type="text" maxlength="70"></label>
     <div class="project-actions"><button id="produceChair" class="project-primary">Generate grammar →</button><span id="productionCount" class="project-micro"></span></div>
     <div id="projectGallery" class="project-gallery"></div>
@@ -287,7 +301,7 @@
     <label class="coach-switch"><input id="coachShare" type="checkbox"> Include my notes and history with AI chat</label>
     <p id="coachStatus" role="status">Notes and scores stay on this device by default.</p>
     <form id="noteForm"><label for="noteText">Notes and ideas</label><textarea id="noteText" rows="3" maxlength="600" placeholder="Remember to try a side view…"></textarea><div class="object-row"><select id="noteKind" aria-label="Entry type"><option>Note</option><option>Idea</option></select><button class="project-primary">Save entry</button></div></form>
-    <section id="coachNotes"></section><details><summary>Grammar history and rating</summary><p>Mean silhouette overlap of your latest 10 distinct productions. Measures agreement with input masks. It cannot verify physical accuracy or personal skill. Samples are excluded.</p><div id="coachHistory"></div><button id="resetHistory">Clear rating history</button></details>
+    <section id="coachNotes"></section><details><summary>Grammar history and rating</summary><p>Recent comparable productions, grouped by method and view count. Input and check scores are separate. It cannot verify physical accuracy or personal skill. Samples are excluded.</p><div id="coachHistory"></div><button id="resetHistory">Clear rating history</button></details>
    </div>
  </dialog>
  <dialog id="liveCapture" class="ai-layer">
@@ -297,17 +311,18 @@
  </dialog>
  <dialog id="outlineDialog" class="ai-layer">
   <div class="ai-layout">
-   <header><button id="outlineClose" aria-label="Close outline"><i data-icon="close"></i></button><h2>Trace outline</h2></header>
-   <p>Tap around the entire object in order. The final point connects to the first. Apply to replace this photo’s automatic outline.</p>
+   <header><button id="outlineClose" aria-label="Close outline"><i data-icon="close"></i></button><h2 id="outlineTitle">Check subject</h2></header>
+   <div id="selectionModes" class="object-row"><button data-mode="subject">Subject +</button><button data-mode="background">Background −</button><button data-mode="trace">Trace</button></div>
+   <p id="outlineGuide"></p>
    <canvas id="outlineCanvas" aria-label="Tap to add outline points"></canvas>
    <div class="object-row"><button id="outlineUndo">Undo</button><button id="outlineClear">Clear</button><button id="outlineAuto">Use automatic</button><button class="project-primary" id="outlineUse">Apply outline</button></div>
   </div>
  </dialog>
  <dialog id="objectEditor" class="ai-layer"><div class="ai-layout">
    <header><button id="solidClose" aria-label="Close grammar"><i data-icon="close"></i></button><h2>Object grammar</h2></header>
-   <p>Adjust dimensions in the generated slice lofts. Keep the paired profiles identical. Draft edits have no overlap score.</p>
+   <p>Adjust dimensions in the generated slice lofts. Keep the paired profiles identical. Drafts are scored separately from the original.</p>
    <textarea id="solidText" rows="18" wrap="off" spellcheck="false" aria-label="Object P3D"></textarea>
-   <div id="solidError" role="status"></div>
+   <p id="draftScore" aria-live="polite"></p><div id="solidError" role="status"></div>
    <div class="object-row"><button id="solidSave" class="project-primary">Save draft</button><button id="solidShow">View 3D</button><button id="solidRestore">Original</button><button id="solidExport">Export</button></div>
  </div></dialog>
  <dialog id="aiDialog" aria-labelledby="aiTitle" class="ai-layer">
@@ -367,7 +382,7 @@
     <p id="grammarSource"></p>
     <details id="grammarDimensions"><summary>Chair dimensions</summary><div class="project-fields" id="grammarFields"></div><button id="grammarBuild">Generate from dimensions</button></details>
     <textarea id="grammarText" aria-label="P3D chair source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" maxlength="120000"></textarea>
-    <div role="status" id="grammarStatus"></div>
+    <p id="grammarProjection"></p><div role="status" id="grammarStatus"></div>
     <div class="project-actions"><button class="project-primary" id="grammarRender">View in 3D</button><button id="grammarAnimate">Animate →</button><button id="grammarSave">Save draft</button><button id="grammarDownload">P3D</button><button id="grammarOBJ">OBJ</button><button id="grammarReset">Reset</button></div>
    </div>
  </dialog>
@@ -522,6 +537,10 @@ self.onmessage = ({data}) => {
 <script>/* @include motion.js */</script>
 <script>/* @include ui-icons.js */</script>
 <script>/* @include object-fit.js */</script>
+<script>/* @include evidence.js */</script>
+<script>/* @include reference-camera.js */</script>
+<script>/* @include selection.js */</script>
+<script>/* @include inspect.js */</script>
 <script>/* @include project-ui.js */</script>
 <script>/* @include leg-study.js */</script>
 <script>/* @include flow-ui.js */</script>

@@ -1,5 +1,7 @@
 # ProGen3D Fit Lab
 
+Fit Lab 1.3 adds subject correction, separate check photos, reference-square calibration and safer chair exports. Read the [capture guide](android/OBJECTS.md), [implementation plan](android/ACCURACY-PLAN.md) and [test results](android/ACCURACY.md).
+
 Fit Lab 1.2 adds automatic object fitting, camera capture and a floating fit coach with voice, notes and production history. See the [object guide](android/OBJECTS.md) for the categories, capture angles, score and limits.
 
 Fit Lab 1.1 adds a blue and white photo workspace, optional OpenAI project tools and prompt-to-PNG generation. Read the [connection guide and design prompts](docs/design/README.md) before sharing project data. Local fitting still works offline.

@@ -66,6 +66,13 @@ with sync_playwright() as pw:
     shot('fit')
     click('projectAccept')
     page.wait_for_selector('#projectAccept',state='hidden')
+    click('projectExportOpen')
+    with page.expect_download() as exported:
+        page.get_by_role('button',name='P3D grammar',exact=True).click()
+    chair=exported.value.path().read_text()
+    assert chair.count('class(ChairPart)')==6
+    if 'BASE_CHAIR_OUTPUT' in os.environ:Path(os.environ['BASE_CHAIR_OUTPUT']).write_text(chair)
+    page.click('[data-close=projectExportDialog]')
     click('editGrammar')
     source=page.input_value('#grammarText')
     page.fill('#grammarText',source+'<script>')

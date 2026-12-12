@@ -120,7 +120,7 @@
       const card=e('article',null,'project-card'),thumbnail=project.views[0];
       if(thumbnail)card.append(imageNode(thumbnail));
       const description=e('div');description.append(e('h2',project.name),e('p',project.views.length+' photos · '+(
-        general(project)?(project.solid?.revision===project.inputRevision?FitLabObject.labels[project.solid.method]+' · '+percent(project.solid.mean):'Object draft'):project.accepted?(stale(project)?'Inputs changed':'Revision '+project.accepted.number):'Draft')));card.append(description);
+        general(project)?(project.solid?.revision===project.inputRevision?FitLabObject.labels[project.solid.method]+' · '+(project.solid.uncertain?.length?'Review outline':project.solid.approved?'Approved':'Draft'):'Object draft'):project.accepted?(stale(project)?'Inputs changed':'Revision '+project.accepted.number):'Draft')));card.append(description);
       const actions=e('div',null,'project-actions');
       actions.append(button('Open',()=>openProject(project)),button('Delete',async()=>{
         if(!confirm('Delete '+project.name+' from this device?'))return;
@@ -164,10 +164,15 @@
     $('projectAdd').disabled=p.views.length>=8||Boolean(openImport);
     $('curveProject').disabled=p.views.filter(v=>v.role==='fit').length<2;
     $('fieldGallery').disabled=$('projectReview').disabled=!p.views.length;
+    $('changeRoute').hidden=!!p.sample;
+    $('changeRoute').textContent=general(p)?'Use chair specialist':'Use general fitter';
+    $('addCheck').disabled=!!openImport||p.views.length>=8||!p.views.length||ObjectFlow.busy();
+    $('changeRoute').disabled=!!openImport||ObjectFlow.busy();
     const cards=$('projectGallery');
     cards.replaceChildren();
     for(const [index,view] of p.views.entries()){
       const card=e('article',null,'project-card');
+      card.dataset.id=view.id;
       card.append(imageNode(view),e('strong',view.name),e('p',roleText(view.role)+(view.origin==='ai'?' · AI-generated':view.originalHash?' · Original retained':' · Preview source')));
       const actions=e('div',null,'project-actions');
       if(general(p)){
@@ -176,11 +181,28 @@
         FitLabObject.angles.forEach((a,i)=>angle.add(new Option(labels[i]+' · '+a+'°',a)));
         angle.value=view.angle??FitLabObject.angles[index];
         angle.onchange=()=>{view.angle=Number(angle.value);objectChange(p)};
-        card.append(angle,button(view.manualOutline?'Edit outline':'Trace outline',()=>ObjectFlow.outline(view)));
+        const yaw=e('input');yaw.type='number';yaw.step='any';yaw.min=-180;yaw.max=180;
+        yaw.setAttribute('aria-label','View '+(index+1)+' yaw in degrees');
+        yaw.value=view.angle??FitLabObject.angles[index];yaw.disabled=index===0;
+        yaw.onchange=()=>{
+          if(yaw.value===''||!yaw.validity.valid){yaw.value=view.angle??FitLabObject.angles[index];return}
+          view.angle=Number(yaw.value);objectChange(p);
+        };
+        angle.disabled=!!p.square;
+        if(!p.square)card.append(angle,yaw);
+        if(p.square)card.append(button(view.corners?'Edit square':'Mark square',()=>inspectSubject(view,'corners')));
         if(p.solid?.revision===p.inputRevision&&p.solid?.uncertain?.includes(view.id))card.dataset.level='warning';
       }
+      if(!p.sample&&view.origin!=='ai'){
+        const role=e('select');
+        role.setAttribute('aria-label','View '+(index+1)+' role');
+        role.add(new Option('Fit model','fit'));role.add(new Option('Check only','holdout'));
+        role.value=view.role;role.disabled=general(p)&&index===0&&view.role==='fit';
+        role.onchange=()=>{view.role=role.value;revise(p,view)};
+        card.append(role,button('Check subject',()=>inspectSubject(view)),button('Trace outline',()=>inspectSubject(view,'trace')));
+      }
       const review=button(general(p)?'Pixels':'Review',()=>{session.view=view.id;if(general(p))$('fieldGallery').click();else showPage('review')});
-      const up=button('↑',()=>{p.views.splice(index,1);p.views.splice(index-1,0,view);if(general(p))objectChange(p);else{remember();renderGallery()}});
+      const up=button('↑',()=>{if(general(p)&&index===1&&view.role!=='fit'){notify('Use a Fit photo as the front view.');return}p.views.splice(index,1);p.views.splice(index-1,0,view);if(general(p))objectChange(p);else{remember();renderGallery()}});
       up.setAttribute('aria-label','Move '+view.name+' earlier');up.disabled=index===0;
       actions.append(review,up,button('Remove',()=>{
         p.views=p.views.filter(item=>item.id!==view.id);
@@ -208,8 +230,23 @@
   }
   function addPhoto(entry,importer){
     const p=importer.project;
-    if(p.views.length>=8){importer.skipped++;return;}
-    p.views.push(photoItem(entry,p.views.length));
+    if(p.views.length>=8&&!importer.replace){importer.skipped++;return;}
+    const old=importer.replace;
+    if(old){
+      const idx=p.views.indexOf(old);
+      if(idx<0||importer.added){importer.skipped++;return}
+      const item=photoItem(entry,idx,{role:old.role,orbit:old.orbit,angle:old.angle});
+      invalidatePatch(old.id,true);p.views[idx]=item;session.view=item.id;
+    }else{
+      const view=photoItem(entry,p.views.length);
+      if(importer.check){
+        if(importer.added){importer.skipped++;return}
+        view.role='holdout';
+        if(general(p))view.angle=importer.angle??45;
+        else view.orbit.yaw=importer.angle??45;
+      }
+      p.views.push(view);
+    }
     session.view??=p.views[0].id;
     importer.added++;
   }
@@ -250,11 +287,11 @@
       }catch{$('projectTextureStatus').textContent='Could not decode the texture.';}
     }
   };
-  function startImport(kind,camera=false){
+  function startImport(kind,camera=false,extra={}){
     if(openImport)return;
-    if(kind==='photos'&&session.project.views.length>=8){notify('Remove a view before adding another.');return}
+    if(kind==='photos'&&!extra.replace&&session.project.views.length>=8){notify('Remove a view before adding another.');return}
     if(general(session.project))ObjectFlow.leave();
-    openImport={kind,project:session.project,added:0,skipped:0,entry:null};
+    openImport={kind,...extra,project:session.project,added:0,skipped:0,entry:null};
     if(window.FitLabPatchPhotos?.pickProject){
       if(!(camera?window.FitLabPatchPhotos.camera():window.FitLabPatchPhotos.pickProject()))window.FitLabProjectImportDone('Picker already open.',0);
     }else{
@@ -262,7 +299,7 @@
         FitLabBrowserCamera();
         return;
       }
-      const field=$('projectFiles');field.multiple=!camera&&kind==='photos';
+      const field=$('projectFiles');field.multiple=!camera&&!extra.check&&kind==='photos';
       if(camera)field.setAttribute('capture','environment');else field.removeAttribute('capture');
       if(kind==='photos')$('projectPhotos').append(field);
       // Open the chooser while the user activation is still current.
@@ -375,7 +412,42 @@
   $('objectCapture').onclick=$('projectCamera').onclick=()=>startImport('photos',true);
   $('objectAdd').onclick=()=>startImport('photos');
   $('projectAuto').onchange=()=>{session.project.automatic=$('projectAuto').checked;remember()};
-  window.FitLabObjectProject={save:remember,edit:objectChange,exportArtifact,motionOptions,refresh:renderGallery,loadImage,notify};
+  async function revise(p,v){
+    if(p!==session.project)return;
+    delete p.badView;
+    if(v)invalidatePatch(v.id);
+    if(general(p))return objectChange(p);
+    const ok=await changed();
+    if(session.project!==p)return;
+    showPage('photos');
+    if(ok&&p.automatic&&p.views.filter(a=>a.role==='fit').length>=2)runFit(true);
+  }
+  $('changeRoute').onclick=async()=>{
+    const p=session.project;
+    if(!p||FitLabProjectAI.busy())return;
+    const was=general(p);
+    ObjectFlow.leave();
+    p.category=was?'chair':'auto';
+    if(!was&&p.views.length&&p.views[0].role!=='fit'){
+      const first=p.views.find(v=>v.role==='fit'&&v.origin!=='ai');
+      if(first)p.views=[first,...p.views.filter(v=>v!==first)];
+    }
+    await changed();
+    if(session.project!==p)return;
+    showPage('photos');
+    if(p.automatic){
+      if(!was&&p.views.length)ObjectFlow.run();
+      else if(was&&p.views.filter(v=>v.role==='fit').length>=2)runFit(true);
+    }
+  };
+  function addCheck(){
+    const p=session.project;
+    const angle=general(p)?p.solid?.suggestion?.angle:FitEvidence.suggest(p.views.map(v=>({angle:v.orbit.yaw}))).angle;
+    startImport('photos',false,{check:true,angle});
+  }
+  $('addCheck').onclick=addCheck;
+  window.FitLabObjectProject={mask:rasterForView,revise,addCheck,retake:v=>startImport('photos',true,{replace:v}),
+    pixels:v=>{session.view=v.id;$('fieldGallery').click()},save:remember,edit:objectChange,exportArtifact,motionOptions,refresh:renderGallery,loadImage,notify};
   $('projectAdd').onclick=()=>startImport('photos');
   $('projectTextureImport').onclick=()=>startImport('texture');
   $('projectNew').onclick=()=>{const project=newPhotoProject();openProject(project);remember();};
@@ -484,6 +556,12 @@
       $('projectResultTitle').textContent=candidate?'Fit candidate':p.accepted?'Accepted revision '+p.accepted.number:'Chair preview';
       $('projectResultText').textContent=candidate?'Review this geometry before accepting.'
         :p.accepted?(stale(p)?'Inputs changed. Showing the previously accepted fit.':p.accepted.units):'Fit the chair from at least two traced photos.';
+      if(result?.evidence){
+        const check=result.evidence;
+        $('projectResultText').textContent+=' '+FitEvidence.rows(check)+' · '+check.reason+' · '+check.camera+' · '+check.scale+
+          (check.eligible?'':' · Suggested angle '+result.suggestion.angle+'°.');
+        $('projectResultText').dataset.level=check.eligible?'':'warning';
+      }else $('projectResultText').dataset.level='';
       hidden('projectAccept',!candidate);hidden('followCurveLabel',!candidate);
       hidden('projectExportOpen',candidate);
       $('projectExportOpen').disabled=!p.accepted||candidate;
@@ -772,7 +850,7 @@
   function guide(){
     const p=session.project;
     if(!p)return;
-    if(general(p))return;
+    if(general(p)){$('chairRecovery').replaceChildren();return}
     const n=p.views.filter(v=>v.role==='fit').length,r=displayedResult();
     const log=$('productionLog');
     log.replaceChildren();
@@ -781,6 +859,12 @@
     $('productionCount').textContent=n<2?'Choose at least two Fit photos.':n+' fit · '+(p.views.length-n)+' held out';
     $('fieldReview').disabled=$('fieldResult').disabled=!p.views.length;
     point(jobs.worker||jobs.preparing?1:session.page==='photos'?0:session.page==='review'?1:2);
+    $('chairRecovery').replaceChildren();
+    const issue=p.views.find(v=>v.id===p.badView);
+    if(issue&&p.fitIssue){
+      $('chairRecovery').append(button('Check subject',()=>inspectSubject(issue)),button('Retake',()=>startImport('photos',true,{replace:issue})),
+        button('Remove',()=>{p.views.splice(p.views.indexOf(issue),1);session.view=p.views[0]?.id;invalidatePatch(issue.id,true);revise(p)}));
+    }
     const warning=[];
     if(r?.attempts){
       log.append(e('strong','Search results · lower loss is better'));
@@ -790,8 +874,11 @@
       if(r.attempts.some(t=>t.error))warning.push('A search failed. The best valid attempt was kept.');
     }
     if(r){
+      if(r.evidence&&!r.evidence.eligible)warning.push(r.evidence.reason+'. Accepting keeps a provisional revision.');
+      for(const v of r.views)if(v.segmentation?.reasons?.length)warning.push(v.name+' · '+v.segmentation.reasons.join(' '));
       if(r.views.some(v=>v.origin==='ai'))warning.push('Includes generated references. Check results against real photographs.');
-      const skipped=r.views.filter(v=>v.maskSkipped);
+      for(const v of r.views)if(v.ignored)warning.push(v.ignored+' excluded · '+v.name);
+      const skipped=r.views.filter(v=>v.maskSkipped&&!v.ignored);
       if(skipped.length)warning.push('No usable mask for '+skipped.map(v=>v.name).join(', ')+'. These photos were excluded from scoring. Trace them and retry.');
       if(stale(p)&&r===p.accepted)warning.push('Inputs changed since acceptance.');
       if(!r.scores.some(s=>s.role==='holdout'))warning.push('No scored holdout. Reserve a separate view to test the fit.');
@@ -825,6 +912,8 @@
   function failFit(message){
     const p=session.project;
     p.fitIssue=message;
+    const bad=p.views.find(v=>v.id===p.badView);
+    if(bad)showPage('photos');
     notify(message);guide();remember(p);
     $('projectContent').scrollTop=0;
   }
@@ -839,25 +928,37 @@
   }
   async function fitInputs(project,automatic,token){
     const views=[],snapshots=structuredClone(project.views);
+    const key=v=>v.originalHash||v.url;
+    const used=new Set(snapshots.filter(v=>v.role==='fit'&&v.origin!=='ai').map(key));
     for(const [index,view] of snapshots.entries()){
+      if(view.origin==='ai'||(view.role==='holdout'&&used.has(key(view)))){
+        view.maskSkipped=true;
+        view.ignored=view.origin==='ai'?'Generated image':'Duplicate check';
+        continue;
+      }
+      used.add(key(view));
       if(jobs.preparing!==token)return;
       if(automatic){
         highlight(view.id);
         $('projectJobText').textContent='Checking '+(index+1)+' / '+snapshots.length+' · '+view.name;
         await new Promise(resolve=>setTimeout(resolve,0));
       }
-      if(!view.fixtureMask&&!view.outline.length&&!automatic){
+      if(!view.fixtureMask&&!view.outline.length&&!view.seeds?.length&&!automatic){
         if(view.role==='fit')throw Error('Trace the complete chair in '+view.name+' or set it to Holdout.');
         continue;
       }
       const image=await loadImage(view.url),h=104,w=Math.max(32,Math.min(176,Math.round(h*image.naturalWidth/image.naturalHeight)));
-      if(automatic&&!view.fixtureMask&&!view.outline.length){
-        const estimate=FitLabAutoMask(image);
+      if((automatic||view.seeds?.length)&&!view.fixtureMask&&!view.outline.length){
+        const estimate=FitSelection.mask(image,view,false);
+        if(estimate?.suspect&&!view.approvedMask){
+          project.badView=view.id;
+          throw Error('Check the subject in '+view.name+' before fitting. Background detail may hide the chair.');
+        }
         if(!estimate){
           view.maskSkipped=true;continue;
         }
         view.autoMask=maskPNG(estimate.mask,estimate.w,estimate.h);
-        view.segmentation={threshold:estimate.threshold,coverage:estimate.coverage};
+        view.segmentation={threshold:estimate.threshold,coverage:estimate.coverage,reasons:estimate.reasons,cropped:estimate.cropped};
       }
       const {target,excluded}=await rasterForView(view,image,w,h);
       if(!target)throw Error('The outline for '+view.name+' is incomplete. Add at least three points.');
@@ -866,16 +967,17 @@
     }
     const failed=snapshots.find(v=>v.maskSkipped&&v.role==='fit');
     if(failed&&views.filter(v=>v.role==='fit').length<2){
-      highlight(failed.id);
+      project.badView=failed.id;highlight(failed.id);
       throw Error('Cannot isolate '+failed.name+'. Trace its outline in Review, then retry Auto fit.');
     }
+    if(views.filter(v=>v.role==='fit').length<2)throw Error('Add at least two real fitting photos.');
     return {views,snapshots};
   }
   async function runFit(automatic){
     const p=session.project,inputRevision=p.inputRevision;
     if(jobs.worker||jobs.audit||jobs.extraction||jobs.preparing||openImport)return;
     const token=jobs.preparing={};
-    delete p.fitIssue;
+    delete p.fitIssue;delete p.badView;
     if(automatic){$('productionReport').open=false;showPage('review');status('Checking photo outlines…')}
     setJob('Preparing photo masks');
     try{
@@ -904,6 +1006,14 @@
           attempts,bestIndex,refined:automatic?bestIndex!==0:p.refine,views:snapshots,units:units(p),patch:structuredClone(p.patch),
           poses:Object.fromEntries(Object.entries(poses).map(([id,pose])=>[id,
             {eye:pose.eye.map(x=>x*scale),lookat:pose.lookat.map(x=>x*scale)}]))};
+        const measured=scores.map(s=>{
+          const c=candidate.poses[s.id],angle=Math.atan2(c.eye[0]-c.lookat[0],c.eye[2]-c.lookat[2])*180/Math.PI;
+          return {...s,angle};
+        });
+        candidate.evidence=FitEvidence.summary(measured,snapshots.filter(v=>!v.ignored&&(v.maskSkipped||v.segmentation?.cropped)),true);
+        candidate.suggestion=FitEvidence.suggest(measured);
+        candidate.evidence.camera='Estimated FOV '+format(fov,1)+'°';
+        candidate.evidence.scale=p.scaleMM?p.scaleMM+' mm seat':'Relative units';
         for(const v of snapshots)candidate.poses[v.id]??=chair.cameraFromOrbit(v.orbit,scale);
         await remember(p);
         if(session.project===p&&p.candidate===candidate&&p.inputRevision===inputRevision){
@@ -1627,13 +1737,20 @@
     $('projectTextureStatus').textContent=photos.length?'This texel is supported by '+photos.join(', ')+'.':'No accepted source at this texel.';
   };
   function safeFilename(p,result){
-    return (p.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chair').slice(0,60)+'-r'+result.number;
+    return (p.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chair').slice(0,60)+(result.evidence?.eligible?'-approved-r':'-draft-r')+result.number;
   }
   function artifactContents(p,result){
     const stem=safeFilename(p,result),mesh=chair.geometry(result.params,result.scale);
     const sourceLight=chair.auditLight(result);
     const text=(name,data,type='text/plain')=>({name:stem+name,data,type});
     const obj=text('.obj',chair.obj(mesh)),grammar=text('.p3d',chair.grammar(result.params,result.scale,sourceLight));
+    // Confirm the editable P3D and the OBJ contain the same scaled chair.
+    const parsed=FitLabGrammar.parse(grammar.data).mesh;
+    const records=obj.data.split('\n'),vertices=records.filter(l=>l.startsWith('v ')),faces=records.filter(l=>l.startsWith('f '));
+    if(vertices.length!==parsed.vertices.length||faces.length!==parsed.triangles.length||
+      vertices.some((l,i)=>l.slice(2).split(' ').some((v,j)=>!Number.isFinite(+v)||Math.abs(+v-parsed.vertices[i][j])>1e-6))||
+      faces.some((l,i)=>l.slice(2).split(' ').some((v,j)=>+v!==parsed.triangles[i].v[j]+1)))
+      throw Error('P3D and OBJ differ. Verify scale and retry the fit.');
     const items=[['OBJ mesh',obj],['P3D grammar',grammar]];
     if(result.attempts)items.push(['Fit attempts',text('-search.json',JSON.stringify({attempts:result.attempts,bestIndex:result.bestIndex}),'application/json')]);
     if(p.motion)items.push(['Motion keyframes',text('-motion.json',JSON.stringify(p.motion),'application/json')]);
@@ -1656,12 +1773,13 @@
     if(appearance)items.push(['Accepted texture PNG',appearance]);
     const manifest={
       format:'fitlab-project-artifacts/v1',revision:result.number,project:p.name,
+      approval:result.evidence?.eligible?'approved':'draft',evidence:result.evidence||null,
       inputRevision:result.inputRevision,units:result.units,axes:'Y up, front +Z',
       fields:result.params,fov:result.fov,fitLoss:result.loss,geometryScores:result.scores,
       nativeAudit:result.nativeRawReport?stem+'-native.json':null,
       scoringMaterial:result.textureValidation?.mode==='texture'?'Accepted appearance':'Fixed albedo',
-      views:result.views.map(({id,name,role,originalHash,orientation,sourceWidth,sourceHeight,origin,outline,occlusion,landmarks,autoMask,segmentation})=>({
-        id,name,role,originalHash,orientation,sourceWidth,sourceHeight,origin,outline,occlusion,landmarks,autoMask,segmentation,camera:result.poses[id],
+      views:result.views.map(({id,name,role,originalHash,orientation,sourceWidth,sourceHeight,origin,outline,occlusion,landmarks,autoMask,segmentation,seeds,ignored})=>({
+        id,name,role,originalHash,orientation,sourceWidth,sourceHeight,origin,outline,occlusion,landmarks,autoMask,segmentation,seeds,ignored,camera:result.poses[id],
         nativeView:(result.nativeViews??[]).includes(id)?'view-'+result.nativeViews.indexOf(id):null
       })),
       patch:{
@@ -1736,8 +1854,10 @@
   $('projectExportOpen').onclick=()=>{
     const p=session.project,r=p.accepted;
     if(!r)return;
-    const files=artifactContents(p,r),list=$('projectExportItems');
-    $('projectExportSummary').textContent='Revision '+r.number+' · '+r.units+(r.nativeRawReport?' · Native audit included':' · Native audit unavailable');
+    let files;
+    try{files=artifactContents(p,r)}catch(error){notify('Export stopped. '+error.message);return}
+    const list=$('projectExportItems');
+    $('projectExportSummary').textContent=(r.evidence?.eligible?'Approved revision ':'Draft revision ')+r.number+' · '+r.units+(r.nativeRawReport?' · Native audit included':' · Native audit unavailable');
     list.replaceChildren(button('Save revision bundle',()=>exportBundle(files.map(([,item])=>item),safeFilename(p,r)+'.zip'),'project-primary'));
     for(const [label,item] of files)list.append(button(label,()=>exportArtifact(item)));
     $('projectExportDialog').showModal();

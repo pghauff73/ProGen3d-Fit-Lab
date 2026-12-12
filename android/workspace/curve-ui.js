@@ -132,10 +132,17 @@
     $('curveNote').textContent=project?model.initialization+'. '+(model.native?'Native screen-array':'Browser')+
       ' depth checks. Project edges come from working previews and linked original-resolution trace points. Base IoU excludes added sweeps. Verify camera alignment before saving.':
       'The ten views use fixed cameras and nominal scale. With all curves unlocked, withholding each camera in turn raised mean error from 2.02 to 2.82 px. Keep the original for new views. Mask IoU and withheld scores apply only to the unlocked fit.';
+    if(project){
+      const gate=FitEvidence.curveDecision(model);
+      $('curveNote').textContent=gate.reason+(gate.passed?' · Can be used in the chair export. ':' · Draft only. The last verified curves or original chair remain active. ')+$('curveNote').textContent;
+    }
     draw();
   }
   function show(r){
     model=r;active=true;surface=faces(r);
+    const decision=FitEvidence.curveDecision(r);
+    $('curveKeep').textContent=decision.passed?'Save verified curves':'Save as draft';
+    $('curveDownload').title=decision.passed?'Verified on check cameras':'Candidate for inspection only';
     $('curvePick').replaceChildren(...r.views.map((v,j)=>new Option((j+1)+' · '+v.label+' · '+v.role,j)));
     $('curveLocks').replaceChildren();
     for(const key of Object.keys(r.original)){
@@ -179,6 +186,10 @@
       let data;
       if(project){
         if(project.views.length<2)throw Error('Add at least two views first.');
+        if(project.views.some(v=>v.origin==='ai'))throw Error('Remove generated references before verifying chair curves.');
+        const keys=project.views.map(v=>v.originalHash||v.url);
+        if(project.views.some((v,j)=>v.role==='holdout'&&keys.some((k,i)=>i!==j&&k===keys[j])))
+          throw Error('Replace duplicate check images with independent views before fitting curves.');
         stamp=identity(project);
         const r=project.accepted?.inputRevision===project.inputRevision?project.accepted:null;
         const params=r?.params||project.params,scale=r?.scale||(project.scaleMM?project.scaleMM/1000/params.width:1);
@@ -228,26 +239,28 @@
   $('curveKeep').onclick=async()=>{
     if(!model||!active||!project)return;
     if(stamp!==identity(project)){status('Inputs changed. Run again.');return}
-    const accepted={result:model,stamp,locked:[...model.locked]};
-    if(await store.edit(project,{curveAccepted:accepted,curvePrevious:project.curveAccepted||null})){
-      status('Saved as a separate curve revision. The original chair remains available.');toggle(false);
+    const decision=FitEvidence.curveDecision(model);
+    const accepted={result:model,stamp,locked:[...model.locked],decision};
+    const fallback=project.curveVerified?.stamp===stamp?project.curveVerified:null;
+    if(await store.edit(project,{curveAccepted:accepted,curvePrevious:project.curveAccepted||null,curvePreviousVerified:fallback,curveVerified:decision.passed?accepted:fallback})){
+      status('Saved as a separate '+(decision.passed?'verified curve revision.':'draft. Using the previous verified shape or the original.'));toggle(false);
     }else status('Storage unavailable. Export the candidate instead.');
   };
   $('curveUndo').onclick=async()=>{
     const prev=project.curvePrevious;
     if(!prev || prev.stamp!==identity(project)){
-      if(await store.edit(project,{curveAccepted:null,curvePrevious:null})){
+      if(await store.edit(project,{curveAccepted:null,curvePrevious:null,curvePreviousVerified:null,curveVerified:null})){
         active=false;toggle(false);review();status('Restored the original chair.');
       }
       return;
     }
-    if(await store.edit(project,{curveAccepted:prev,curvePrevious:null})){locked=prev.locked;show(prev.result);status('Restored the previous curve revision.')}
+    if(await store.edit(project,{curveAccepted:prev,curvePrevious:null,curveVerified:project.curvePreviousVerified||null,curvePreviousVerified:null})){locked=prev.locked;show(prev.result);status('Restored the previous curve revision.')}
   };
   function save(file,data){
     if(window.FitLabAndroid){status(FitLabAndroid.saveText(file,data)?'Choose a destination.':'Finish the pending save first.');return}
     const a=document.createElement('a');a.download=file;a.href=URL.createObjectURL(new Blob([data]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
   }
-  $('curveDownload').onclick=()=>save('chair-'+(active?'fitted':'original')+'.p3d',active?model.after:model.grammar);
+  $('curveDownload').onclick=()=>save('chair-'+(active?(FitEvidence.curveDecision(model).passed?'fitted':'candidate'):'original')+'.p3d',active?model.after:model.grammar);
   $('curveWire').onclick=()=>save('curves.p3d',active?model.wireAfter:model.wire);
   $('curveControls').onclick=()=>save('curve-controls.json',JSON.stringify({version:1,units:model.units,controls:active?model.paths:model.original,
     scores:model.scores,changed:model.changed,cameras:model.views.map(v=>v.cam)},null,2));
@@ -284,7 +297,10 @@
   $('curveIn').onclick=()=>magnify(1.25);$('curveOut').onclick=()=>magnify(.8);
   $('curveClose').onclick=()=>dialog.close();
   dialog.onclose=()=>{stop();surface=[];photos=[];model=null;project=null};
-  window.FitLabSavedCurves=p=>p.curveAccepted?.stamp===identity(p)?p.curveAccepted.result:null;
+  window.FitLabSavedCurves=p=>{
+    const saved=p.curveVerified||p.curveAccepted;
+    return saved?.stamp===identity(p)&&FitEvidence.curveDecision(saved.result).passed?saved.result:null;
+  };
   window.FitLabCloseCurves=()=>{if(!dialog.open)return false;dialog.close();return true};
   $('curveHome').onclick=()=>open(null);
   for(const id of ['curveProject','curveResult'])$(id).onclick=()=>open(store.current());

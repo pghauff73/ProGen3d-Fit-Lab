@@ -46,20 +46,24 @@
   }
   function record(p,scores,method,id){
     if(p.sample||!scores?.length||!scores.every(s=>Number.isFinite(s.iou)))return;
-    const score=scores.reduce((sum,s)=>sum+s.iou,0)/scores.length;
-    const entry={id,project:p.id,name:p.name,revision:p.inputRevision,time:Date.now(),method,score,views:scores.length};
+    const training=scores.filter(s=>s.role!=='holdout');
+    if(!training.length)return;
+    const score=FitEvidence.avg(training.map(s=>s.iou)),check=FitEvidence.avg(scores.filter(s=>s.role==='holdout').map(s=>s.iou));
+    const entry={id,project:p.id,name:p.name,revision:p.inputRevision,time:Date.now(),method,score,check,views:training.length};
     profile.history=[entry,...profile.history.filter(r=>r.project!==p.id||r.revision!==p.inputRevision)].slice(0,60);
     persist();
   }
   const percent=value=>(value*100).toFixed(1)+'%';
   const average=rows=>rows.reduce((sum,r)=>sum+r.score,0)/rows.length;
   function advice(){
-    const p=current(),history=profile.history.slice(0,10),tips=[];
+    const p=current(),history=peers(),tips=[];
     if(message&&p)tips.push(message);
     if(!p||!p.views.length)tips.push('Start with a front view against a plain, contrasting backdrop. Keep the entire object inside the frame.');
     if(p?.fitIssue)tips.push('Resolve the red item before continuing. Try one clear photo at a time.');
     const solid=p?.solid?.revision===p?.inputRevision?p?.solid:null;
+    if(p?.candidate?.evidence)tips.push(FitEvidence.rows(p.candidate.evidence)+' · '+p.candidate.evidence.reason+'.');
     if(solid){
+      if(solid.next)tips.push(solid.next);
       const weakest=solid.scores.reduce((a,b)=>a.iou<=b.iou?a:b);
       if(solid.uncertain?.length)tips.push('The foreground may be incomplete. Trace the entire object before interpreting overlap. This run is excluded from your rating.');
       else tips.push('Check the '+weakest.angle+'° view first. Its outline overlap is '+percent(weakest.iou)+'. Cyan marks missing volume and orange marks excess.');
@@ -85,9 +89,12 @@
       notes:profile.notes.slice(0,8).map(({kind,text})=>({kind,text})),currentGuidance:advice()};
   }
   const node=(tag,x)=>{const n=document.createElement(tag);n.textContent=x;return n};
+  function peers(){
+    const last=profile.history[0];return profile.history.filter(v=>v.method===last?.method&&v.views===last.views).slice(0,10);
+  }
   function show(){
-    const recent=profile.history.slice(0,10);
-    $('coachScore').textContent=recent.length?'Your fit rating · '+(100*average(recent)).toFixed(1)+' / 100 · '+recent.length+' productions':'Your fit rating · No saved productions yet';
+    const recent=peers();
+    $('coachScore').textContent=recent.length?profile.history.length+' productions · '+recent.length+' comparable · '+recent[0].method+' · Fit '+percent(average(recent))+' · Check '+FitEvidence.pct(FitEvidence.avg(recent.filter(x=>x.check!=null).map(x=>x.check))):'No saved productions yet';
     $('coachAdvice').replaceChildren(...advice().map(t=>node('p',t)));
     $('coachHistory').replaceChildren(...profile.history.map(r=>node('p',new Date(r.time).toLocaleDateString()+' · '+r.name+' · '+r.method+' · '+percent(r.score))));
     $('coachNotes').replaceChildren(...profile.notes.map(note=>{

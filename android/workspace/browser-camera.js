@@ -3,10 +3,10 @@
 (() => {
   'use strict';
   const $=id=>document.getElementById(id),dlg=$('liveCapture'),video=$('liveFeed');
-  let request=null;
+  let request=null,monitor;
   function stop(){
     video.srcObject?.getTracks().forEach(track=>track.stop());
-    video.srcObject=null;
+    video.srcObject=null;clearInterval(monitor);
   }
   function finish(ok){
     const current=request;
@@ -45,7 +45,14 @@
       video.srcObject=stream;await video.play();
       if(request!==ticket)return;
       $('liveSnap').disabled=false;
-      $('liveInfo').textContent='Keep the entire object inside the frame.';
+      const inspect=()=>{
+        if(!video.videoWidth||request!==ticket)return;
+        const selection=FitSelection.quality(FitSelection.pixels(video,160));
+        const advice=selection.hints[0];
+        $('liveInfo').dataset.level=advice?'warning':'';
+        $('liveInfo').textContent=advice||'Keep the entire object inside the frame. Keep the lens and zoom fixed.';
+      };
+      monitor=setInterval(inspect,550);inspect();
     }catch{
       if(request!==ticket)return;
       stop();

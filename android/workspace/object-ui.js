@@ -35,6 +35,8 @@
     $('objectStop').hidden=!on;$('objectRun').hidden=on;
     for(const id of ['objectAdd','objectCapture','objectType','objectDepth','projectAuto','projectName'])$(id).disabled=on;
     $('projectGallery').inert=on;
+    $('referenceOptions').inert=on;
+    $('changeRoute').disabled=$('addCheck').disabled=on;
     $('fieldGallery').disabled=on||!project()?.views.length;
     $('fitAvatar').classList.toggle('busy',on);
   }
@@ -45,51 +47,7 @@
     if(active){active.cancelled=true;active=null}
     busy(false);dispose();
   }
-  function outlineMask(image,points){
-    const scale=224/Math.max(image.naturalWidth,image.naturalHeight);
-    const c=document.createElement('canvas');
-    const w=c.width=Math.max(1,Math.round(image.naturalWidth*scale));
-    const h=c.height=Math.max(1,Math.round(image.naturalHeight*scale));
-    const g=c.getContext('2d');
-    g.beginPath();
-    for(const [x,y] of points)g.lineTo(x*w,y*h);
-    g.closePath();g.fill();
-    const rgba=g.getImageData(0,0,w,h).data;
-    const mask=Uint8Array.from({length:w*h},(_,i)=>rgba[i*4+3]>127?1:0);
-    return {w,h,mask};
-  }
-  async function outline(v){
-    const p=project(),dialog=$('outlineDialog'),canvas=$('outlineCanvas');
-    let image;
-    try{image=await host.loadImage(v.url)}catch{return fail('Image could not be decoded. Replace this view.',1)}
-    if(project()!==p)return;
-    const points=[...(v.manualOutline||[])];
-    const ratio=Math.min(1,1000/Math.max(image.naturalWidth,image.naturalHeight));
-    canvas.width=Math.round(image.naturalWidth*ratio);canvas.height=Math.round(image.naturalHeight*ratio);
-    const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
-    function repaint(){
-      ctx.drawImage(image,0,0,w,h);
-      ctx.beginPath();
-      for(const [x,y] of points)ctx.lineTo(x*w,y*h);
-      if(points.length>=3)ctx.closePath();
-      ctx.lineWidth=Math.max(w,h)/200;ctx.strokeStyle='#0237f4';ctx.fillStyle='#145fff42';ctx.fill();ctx.stroke();
-      for(const [x,y] of points){
-        ctx.fillStyle='white';ctx.beginPath();ctx.arc(x*w,y*h,ctx.lineWidth*1.5,0,2*Math.PI);ctx.fill();ctx.stroke();
-      }
-      $('outlineUse').disabled=points.length<3;
-      $('outlineUndo').disabled=!points.length;
-    }
-    canvas.onclick=e=>{
-      const r=canvas.getBoundingClientRect();
-      points.push([(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]);repaint();
-    };
-    $('outlineUndo').onclick=()=>{points.pop();repaint()};
-    $('outlineClear').onclick=()=>{points.length=0;repaint()};
-    $('outlineUse').onclick=()=>{v.manualOutline=points;dialog.close();host.edit(p)};
-    $('outlineAuto').onclick=()=>{delete v.manualOutline;dialog.close();host.edit(p)};
-    $('outlineClose').onclick=()=>dialog.close();
-    repaint();dialog.showModal();
-  }
+  const outline=v=>inspectSubject(v,'trace');
   function draw(canvas,image,v,projection){
     const {w,h}=v;canvas.width=w;canvas.height=h;
     const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,w,h);
@@ -115,6 +73,7 @@
   function result(p){
     const r=p.solid;
     $('objectResult').hidden=false;
+    card(p,r);
     $('objectTitle').textContent=fit.labels[r.method];
     $('objectScore').textContent=r.uncertain?.length?'Verify outline':pct(r.mean)+' overlap';
     $('objectWarnings').replaceChildren();
@@ -125,21 +84,27 @@
     for(const [i,s] of r.scores.entries()){
       const figure=document.createElement('figure'),img=new Image();
       img.src=s.overlay;img.alt='Object projection compared with source view '+(i+1);
-      figure.append(img,text('figcaption',s.angle+'° · '+(r.uncertain?.includes(s.id)?'Check':pct(s.iou))));
+      figure.append(img,text('figcaption',(s.role==='holdout'?'Check ':'Fit ')+Number(s.angle.toFixed(1))+'° · '+(r.uncertain?.includes(s.id)?'Check':pct(s.iou))));
       if(s.iou<.75||r.uncertain?.includes(s.id))figure.dataset.level='warning';
       const action=text('button','Trace');action.onclick=()=>outline(p.views.find(v=>v.id===s.id));figure.append(action);
       $('projectionStrip').append(figure);
     }
-    $('objectMethods').replaceChildren(text('p','Blue shows agreement, cyan missing volume and orange extra volume. Mean overlap uses the same outlines that built the model.'));
+    $('objectMethods').replaceChildren(text('p','Blue shows agreement, cyan missing volume and orange extra volume. Only Fit views determine the model. Check photos measure its projection separately.'));
     for(const row of r.attempts)$('objectMethods').append(text('p',fit.labels[row.method]+' · '+row.count+' levels · '+(row.error||pct(row.mean)+' · '+row.parts+' solids')));
-    $('objectMethods').append(text('p','Orthographic views are centered and scaled to a common height. Hidden cavities and absolute scale remain unknown.'));
+    $('objectMethods').append(text('p',r.calibration?'Reference corners · '+r.scores.map(s=>s.pose.rms.toFixed(2)+' px RMS').join(' / '):
+      'Parallel projection with a common height. Camera angles are supplied or assumed. Hidden cavities remain unknown.'));
+    if(r.tip)$('objectMethods').append(text('p','Outline suggests trying '+fit.types[r.tip]+'. Verify the shape in another view.'));
     state(4,'Grammar ready · '+r.pieces.length+' solids · '+r.scores.length+(r.scores.length===1?' view':' views')+(r.warnings.length?' · Check warnings below.':''),r.warnings.length?'warning':'');
     try{preview(r.pieces)}catch{fail('WebGL 2 preview unavailable. Grammar and OBJ are still available.',4)}
   }
   function render(p){
     if(active)return;
     dispose();busy(false);$('objectType').value=p.category;$('objectDepth').value=p.objectDepth??'';
-    $('objectDepth').disabled=p.category==='round';
+    $('objectDepth').disabled=p.category==='round'||!!p.square;
+    $('objectType').disabled=!!p.square;
+    $('useSquare').checked=!!p.square;$('squareControls').hidden=!p.square;
+    $('sizeMM').value=p.sizeMM??'';$('sideRatio').value=p.sideRatio??1;$('manualLens').value=p.manualLens??'';
+    recovery(p);
     $('objectAdd').disabled=$('objectCapture').disabled=p.views.length>=8;
     $('objectDepth').dataset.level='';
     $('objectLive').hidden=$('objectResult').hidden=true;
@@ -147,10 +112,65 @@
     else if(p.solid&&p.solid.revision===p.inputRevision)result(p);
     else state(0,p.views.length?'Ready to fit. Check the angle under each photo.':'Take a front photo first, then a side view for depth.');
   }
+  const E=FitEvidence,Ref=FitReference;
+  function button(label,fn){
+    const b=text('button',label);b.onclick=fn;return b;
+  }
+  function recovery(p){
+    const v=p.views.find(v=>v.id===p.badView),bar=$('fixActions');
+    bar.hidden=!v;bar.replaceChildren();
+    if(!v)return;
+    if(p.square)bar.append(button('Mark square',()=>inspectSubject(v,'corners')));
+    bar.append(button('Check subject',()=>inspectSubject(v)),button('Trace',()=>outline(v)),
+      button('Retake',()=>host.retake(v)),button('Remove',()=>{
+        const card=[...$('projectGallery').children].find(a=>a.dataset.id===v.id);
+        card?.querySelector('.project-actions button:last-child')?.click();
+      }));
+  }
+  function card(p,r){
+    const el=$('evidenceCard'),s=r.evidence;
+    el.replaceChildren();
+    if(!s){el.append(text('p','Run again for separate check scores.'));return}
+    const lead=text('strong',r.approved?'Approved fit':s.eligible?'Ready for review':'Draft · '+s.reason);
+    el.append(lead,text('p',r.uncertain.length?'Overlap pending foreground review.':E.rows(s)),text('p',s.camera+' · '+s.depth+' · '+s.scale));
+    const worst=p.views.find(v=>v.id===s.weakestID);
+    const bad=p.views.find(v=>r.uncertain.includes(v.id));
+    const line=text('div','');line.className='object-row';
+    if(bad)line.append(button('Check '+bad.name,()=>inspectSubject(bad)));
+    if(worst)line.append(button('Inspect pixels',()=>host.pixels(worst)));
+    if(!r.approved&&s.eligible)line.append(button('Approve fit',async()=>{
+      if(p!==project()||r!==p.solid||p.inputRevision!==r.revision)return;
+      const solid={...r,approved:true};
+      if(await host.save({...p,solid})){p.solid=solid;card(p,solid)}
+    }));
+    if(!bad&&!r.approved&&!s.eligible&&p.views.length<8){
+      const needsSide=s.fitCount<2||s.depth!=='Multiple directions';
+      line.prepend(button(needsSide?'Add fit photo':'Add check photo',needsSide?()=>$('objectAdd').click():host.addCheck));
+    }
+    el.append(text('p',r.next),line);
+    if(r.tip==='chair'&&!p.square)el.append(button('Try chair specialist',()=>$('changeRoute').click()));
+  }
+  function proposal(p,r){
+    const g=r.suggestion;
+    if(r.uncertain.length)return 'Review the yellow views before interpreting overlap.';
+    if(r.evidence.eligible)return 'Compare the lowest-scoring overlay with your object before approval.';
+    if(r.evidence.weakest<.75)return 'Inspect the weakest view. Confirm the subject and camera angle before adding photos.';
+    if(p.views.length>=8)return 'Review the view roles or replace a redundant angle.';
+    if(g.separation<10)return 'Reserve a different camera direction. Use a custom yaw between the current angles.';
+    return (r.evidence.depth!=='Multiple directions'?'Next fit':'Next check')+' · '+g.angle+'°'+
+      (g.disagreement>.02?' · competing shapes differ by '+pct(g.disagreement)+' here.':' · adds a different viewing direction.');
+  }
+  async function measure(v,p){
+    const im=await host.loadImage(v.url),mask=FitSelection.mask(im,v);
+    if(!mask)throw Error('Cannot isolate '+v.name+'. Trace or retake this photo.');
+    return {image:im,found:mask,...fit.measure(mask,v.angle??fit.angles[p.views.indexOf(v)],v.id),
+      role:v.role,corners:v.corners,name:v.name};
+  }
+  function score(pieces,v){return v.pose?Ref.score(pieces,v):fit.project(pieces,v)}
   async function run(signal){
     const p=project();
     if(!p||active||FitLabProjectAI.busy())return;
-    if(!$('objectDepth').validity.valid){fail('Clear or correct the depth ratio.');return}
+    if(!validSettings())return;
     const token=active={cancelled:false},rev=p.inputRevision;
     const check=()=>{
       if(token.cancelled||signal?.aborted||active!==token||project()!==p||p.inputRevision!==rev)throw Error('Cancelled.');
@@ -158,67 +178,83 @@
     let step=0,bad;
     const move=async(i,message)=>{
       check();step=i;state(i,message);
-      await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:190));check();
+      await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:145));check();
     };
     busy(true);dispose();
     $('objectLog').replaceChildren();
-    $('objectResult').hidden=true;$('objectLive').hidden=false;
+    $('objectResult').hidden=$('fixActions').hidden=true;$('objectLive').hidden=false;
     $('objectScan').getContext('2d').clearRect(0,0,$('objectScan').width,$('objectScan').height);
     $('projectContent').scrollTop=0;
     delete p.fitIssue;delete p.badView;
     try{
       await move(0,'Checking photos and view angles…');
-      const sources=p.views.filter(v=>v.role==='fit'&&v.origin!=='ai');
-      if(!sources.length)throw Error('Take or add a real object photo first.');
-      const views=[],images=[],warnings=[],attempts=[],uncertain=[];
-      const seen=new Set();
+      const sources=p.views.filter(v=>v.origin!=='ai').sort((a,b)=>Number(a.role==='holdout')-Number(b.role==='holdout'));
+      if(!sources.some(v=>v.role==='fit'))throw Error('Take or add a real fitting photo first.');
+      const views=[],warnings=[],attempts=[],uncertain=[],trials=[],seen=new Set();
       for(const [i,source] of sources.entries()){
         bad=source.id;
-        if(source.originalHash&&seen.has(source.originalHash)){
-          warnings.push('Duplicate view '+(i+1)+' excluded.');continue;
-        }
-        seen.add(source.originalHash);
+        const hash=source.originalHash||source.url;
+        if(seen.has(hash)){warnings.push('Duplicate '+source.name+' excluded.');bad=null;continue}
+        seen.add(hash);
         await move(1,'Detecting outline '+(i+1)+' of '+sources.length+' · '+source.name);
-        const image=await host.loadImage(source.url);check();
-        const found=source.manualOutline?outlineMask(image,source.manualOutline):FitLabAutoMask(image,{general:true});
-        if(!found)throw Error('Cannot isolate '+source.name+'. Trace the outline below or retake against a plain background.');
-        const v=fit.measure(found,source.angle??fit.angles[p.views.indexOf(source)],source.id);
-        if(!views.length&&v.angle!==0)throw Error('Set the first real photo to Front as the angle reference.');
-        const cropped=v.left<2||v.top<2||v.bottom>=v.h-2||v.right>=v.w-2;
-        if(!source.manualOutline&&(cropped||found.noise>44||found.coverage<.06)){
+        const v=await measure(source,p);check();
+        if(!views.length&&v.angle!==0&&!p.square)throw Error('Set the first fitting photo to Front as the angle reference.');
+        if(p.square&&!v.corners)throw Error('Mark the four square corners on '+v.name+'.');
+        const f=v.found;
+        if(f.cropped||f.suspect||(!source.approvedMask&&f.quality.hints.length)){
           uncertain.push(source.id);
-          warnings.push('View '+(i+1)+' · '+(cropped?'Cropped outline.':'Uncertain foreground.')+' Check that the blue area covers the whole object. Use Trace below. Excluded from rating.');
-        }
-        if(found.filled>v.height*.25)warnings.push('Small enclosed gaps filled on view '+(i+1)+'. Check for real openings.');
-        draw($('objectScan'),image,v);
-        views.push(v);images.push(image);bad=null;
+          warnings.push(source.name+' · '+f.reasons.join(' ')+' Verify the blue area. Excluded from rating.');
+        }else if(f.reasons.length)warnings.push(source.name+' · '+f.reasons.join(' '));
+        draw($('objectScan'),v.image,v);
+        views.push(v);bad=null;
       }
-      if(!views.some(v=>Math.abs(v.s)>.99))warnings.push('No side view. Depth is '+(p.objectDepth?'entered manually':'assumed')+'. Add a view at ±90°.');
-      if(views.length>1&&sources.some(v=>v.angle==null))warnings.push('Angles follow photo order. Check the labels below.');
-      if(sources.length<p.views.length)warnings.push('AI concepts and holdouts were excluded from this fit.');
-      let best=null;
-      for(const [method,count] of fit.candidates(p.category)){
+      const train=views.filter(v=>v.role==='fit');
+      let calibration=null;
+      if(p.square){
+        calibration=Ref.calibrate(train,p.sideRatio,p.manualLens);
+        for(const v of views){bad=v.id;v.pose=Ref.pose(v,calibration);bad=null}
+        warnings.push('Square fit uses convex layers. Check gaps and hollow parts.');
+      }else{
+        if(!train.some(v=>Math.abs(v.s)>.99))warnings.push('No perpendicular fitting view. Depth is '+(p.objectDepth?'entered manually':'approximate')+'.');
+        if(sources.length>1&&sources.some(v=>v.angle==null))warnings.push('Some angles follow photo order. Check the labels below.');
+      }
+      if(sources.length<p.views.length)warnings.push('AI concepts excluded.');
+      const options=p.square?[['square',32],['square',64]]:fit.candidates(p.category);
+      for(const [method,count] of options){
         if(method==='round'&&p.objectDepth)continue;
         await move(2,'Testing '+fit.labels[method].toLowerCase()+' · '+count+(count===1?' level…':' levels…'));
         try{
-          const trial=fit.fit(views,method,count,p.objectDepth);
+          let trial;
+          if(p.square){
+            const pieces=Ref.carve(train,calibration.side,count),mean=E.avg(train.map(v=>score(pieces,v).iou));
+            trial={method,count,pieces,mean,merit:mean-.00008*pieces.length};
+          }else trial=fit.fit(train,method,count,p.objectDepth);
+          fit.parse(fit.grammar(trial.pieces));
           attempts.push({method,count,mean:trial.mean,parts:trial.pieces.length});
-          if(!best||trial.merit>best.merit)best=trial;
+          trials.push(trial);
           $('objectLog').append(text('li',fit.labels[method]+' · '+pct(trial.mean)));
         }catch(error){attempts.push({method,count,error:error.message})}
       }
+      const best=trials.sort((a,b)=>b.merit-a.merit)[0];
       if(!best)throw Error(attempts[0]?.error||'No usable geometry. Check outlines and angles.');
-      await move(3,'Checking the projected grammar against each outline…');
-      if(best.mean<.38)throw Error('Overlap is below 38%. Check the view order and retake any cropped photos.');
+      await move(3,'Checking the exported geometry on fit and reserved photos…');
+      if(best.mean<.38)throw Error('Overlap is below 38%. Check view order and retake cropped photos.');
       if(attempts.some(a=>a.error))warnings.push('Some approaches were unusable. See Methods and evidence.');
-      if(best.scores.some(s=>s.iou<.75))warnings.push('Weak overlap. Review cyan and orange differences before export.');
-      const scores=best.scores.map((row,i)=>{
-        draw($('objectScan'),images[i],views[i],row);
-        return {id:row.id,iou:row.iou,angle:row.angle,overlay:$('objectScan').toDataURL('image/png')};
+      const pieces=fit.parse(fit.grammar(best.pieces));
+      const scores=views.map(v=>{
+        const row=score(pieces,v);
+        draw($('objectScan'),v.image,v,row);
+        return {id:v.id,role:v.role,iou:row.iou,angle:row.angle,quality:v.found.quality,pose:v.pose,overlay:$('objectScan').toDataURL('image/png')};
       });
+      const evidence=E.summary(scores,uncertain,p.square,p.sizeMM,p.objectDepth);
+      if(calibration)evidence.camera=(p.manualLens?'Manual ':'Estimated ')+calibration.fov.toFixed(1)+'° vertical FOV';
+      if(evidence.weakest<.75)warnings.push('Weak overlap. Check the cyan and orange differences.');
+      if(!evidence.checkCount)warnings.push('No independent check. Reserve a separate view before approval.');
+      else if(evidence.novel==null)warnings.push('The check direction repeats a fitting view.');
       await move(4,'Validating and saving the P3D object grammar…');
-      fit.parse(fit.grammar(best.pieces));
-      const solid={...best,uncertain,id:crypto.randomUUID(),revision:rev,scores,warnings,attempts};
+      const solid={...best,pieces,uncertain,id:crypto.randomUUID(),revision:rev,scores,warnings,attempts,evidence,
+        suggestion:E.suggest(views,trials),calibration,tip:E.hint(train[0]),heightMM:p.sizeMM||null};
+      solid.next=proposal(p,solid);
       check();
       if(!await host.save({...p,solid}))throw Error('Storage full. Free space, then retry.');
       p.solid=solid;
@@ -233,6 +269,27 @@
       if(active===token){active=null;busy(false);if(project()===p)host.refresh()}
     }
   }
+  function validSettings(){
+    for(const id of ['objectDepth','sizeMM','sideRatio','manualLens']){
+      const input=$(id);
+      if(input.disabled||input.closest('[hidden]'))continue;
+      if(!input.validity.valid||(id==='sideRatio'&&!input.value)){
+        input.dataset.level='error';$('referenceOptions').open=true;fail('Correct the highlighted measurement.');return false;
+      }
+      input.dataset.level='';
+    }
+    return true;
+  }
+  for(const id of ['sizeMM','sideRatio','manualLens','useSquare'])$(id).onchange=()=>{
+    const p=project();
+    $('squareControls').hidden=!$('useSquare').checked;
+    if(!validSettings())return;
+    p.square=$('useSquare').checked;p.sideRatio=Number($('sideRatio').value)||1;
+    p.manualLens=Number($('manualLens').value)||null;p.sizeMM=Number($('sizeMM').value)||null;
+    host.edit(p);
+  };
+
+
   $('objectRun').onclick=()=>run();
   $('objectStop').onclick=()=>{if(active)active.cancelled=true};
   const solid=()=>project().solid;
@@ -243,27 +300,61 @@
   $('solidStudio').onclick=()=>studio(solid().pieces);
   $('solidMotion').onclick=()=>studio(solid().pieces,true);
   function save(ext,data){
-    host.exportArtifact({name:'fitlab-object.'+ext,data,type:ext==='json'?'application/json':'text/plain'});
+    host.exportArtifact({name:'fitlab-'+(solid().approved?'approved':'draft')+'-r'+solid().revision+'.'+ext,data,type:ext==='json'?'application/json':'text/plain'});
   }
-  $('objectP3D').onclick=()=>save('p3d',fit.grammar(solid().pieces));
-  $('objectOBJ').onclick=()=>save('obj',fit.obj(solid().pieces));
+  function scaled(pieces){
+    const k=(solid().heightMM||1000)/1000;
+    return pieces.map(({low,high,polygon})=>({low:low*k,high:high*k,polygon:polygon.map(p=>p.map(x=>x*k))}));
+  }
+  function checked(pieces){
+    const source=fit.grammar(scaled(pieces),solid().heightMM?'metres':'normalized height 1');
+    const roundtrip=fit.parse(source);
+    const obj=fit.obj(roundtrip),mesh=fit.mesh(roundtrip);
+    const verts=obj.split('\n').filter(l=>l.startsWith('v ')),faces=obj.split('\n').filter(l=>l.startsWith('f '));
+    if(verts.length!==mesh.vertices.length||faces.length!==mesh.triangles.length||
+      verts.some((l,i)=>l.slice(2).split(' ').some((v,j)=>!Number.isFinite(+v)||Math.abs(+v-mesh.vertices[i][j])>1e-6))||
+      faces.some(l=>l.slice(2).split(' ').some(k=>!Number.isInteger(+k)||k<1||k>verts.length)))throw Error('Invalid OBJ round trip.');
+    return {source,obj};
+  }
+  function deliver(ext){
+    try{const {source,obj}=checked(solid().pieces);save(ext,ext==='obj'?obj:source)}
+    catch(e){host.notify('Export stopped. Check the object size. '+e.message)}
+  }
+  $('objectP3D').onclick=()=>deliver('p3d');
+  $('objectOBJ').onclick=()=>deliver('obj');
   $('objectReport').onclick=()=>{
     const {scores,pieces,...rest}=solid();
-    save('json',JSON.stringify({...rest,solidCount:pieces.length,scores:scores.map(({overlay,...s})=>s)},null,2));
+    const inputs=project().views.map(({id,name,originalHash,angle,role,corners,outline,seeds,approvedMask})=>
+      ({id,name,originalHash,angle,role,corners,outline,seeds,approvedMask}));
+    save('json',JSON.stringify({...rest,inputs,approved:!!rest.approved,units:rest.heightMM?'metres':'relative height',solidCount:pieces.length,scores:scores.map(({overlay,...s})=>s)},null,2));
   };
   $('solidEdit').onclick=()=>{
     const p=project(),r=solid();
     $('solidText').value=p.objectDraft?.id===r.id?p.objectDraft.source:fit.grammar(r.pieces);
-    $('solidError').textContent='';$('objectEditor').showModal();
+    $('solidError').textContent='';$('objectEditor').showModal();auditDraft();
   };
+  let draftTimer,sequence=0;
+  async function auditDraft(){
+    const seq=++sequence,p=project(),source=$('solidText').value;
+    try{
+      const pieces=fit.parse(source),scores=[];
+      for(const s of p.solid.scores){
+        const v=await measure(p.views.find(x=>x.id===s.id),p);
+        if(sequence!==seq)return;
+        v.pose=s.pose;scores.push({...s,iou:score(pieces,v).iou});
+      }
+      if(seq===sequence)$('draftScore').textContent='Edited projection · '+E.rows(E.summary(scores))+' · normalized coordinates';
+    }catch{if(seq===sequence)$('draftScore').textContent='Draft unverified. Check grammar.'}
+  }
+  $('solidText').oninput=()=>{++sequence;clearTimeout(draftTimer);draftTimer=setTimeout(auditDraft,250)};
   $('solidClose').onclick=()=>$('objectEditor').close();
-  $('solidRestore').onclick=()=>{$('solidText').value=fit.grammar(solid().pieces);$('solidError').textContent=''};
+  $('solidRestore').onclick=()=>{$('solidText').value=fit.grammar(solid().pieces);$('solidError').textContent='';auditDraft()};
   for(const id of ['solidSave','solidShow','solidExport'])$(id).onclick=async()=>{
     const p=project(),source=$('solidText').value,issue=$('solidError');
     try{
       const pieces=fit.parse(source);
       issue.dataset.level='';issue.textContent='';
-      if(id==='solidExport')save('p3d',source);
+      if(id==='solidExport')host.exportArtifact({name:'fitlab-edited-draft.p3d',data:checked(pieces).source,type:'text/plain'});
       else if(id==='solidShow')studio(pieces);
       else{
         const objectDraft={id:p.solid.id,source};

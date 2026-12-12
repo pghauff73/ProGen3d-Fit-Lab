@@ -140,10 +140,29 @@
     function message(text,invalid=false){
       $('Status').classList.toggle('invalid',invalid);$('Status').textContent=text;
     }
+    let audit=0;
+    async function rescore(mesh,seq){
+      if(!r?.scores?.length)return;
+      const measured=[];
+      for(const score of r.scores){
+        const v=r.views.find(v=>v.id===score.id);
+        const cam=r.poses[score.id];
+        if(!v||!cam)continue;
+        const image=await FitLabObjectProject.loadImage(v.url);
+        const h=104,w=Math.max(32,Math.min(176,Math.round(h*image.naturalWidth/image.naturalHeight)));
+        const mask=await FitLabObjectProject.mask(v,image,w,h);
+        if(seq!==audit)return;
+        if(mask.target)measured.push({...score,iou:chair.score(chair.raster(mesh,cam,r.fov,w,h).ids,mask.target,mask.excluded).iou});
+      }
+      if(seq===audit&&measured.length)$('Projection').textContent='Edited base · '+FitEvidence.rows(FitEvidence.summary(measured))+' · sweeps excluded';
+    }
     function validate(){
+      const seq=++audit;
+      $('Projection').textContent='Unverified draft';
       try{
         const data=parse(area.value);
         const count=Object.keys(data.paths).length;
+        setTimeout(()=>{if(seq===audit)rescore(data.mesh,seq).catch(()=>{})},200);
         $('OBJ').textContent=count?'Base OBJ':'OBJ';
         message('6 parts · '+count+' Bézier sweeps · '+data.mesh.triangles.length+' base triangles · '+(saved!==area.value?'Unsaved edits':'Ready'));
         return data;

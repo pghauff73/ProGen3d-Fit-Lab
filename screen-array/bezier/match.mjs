@@ -136,8 +136,15 @@ export function writeChair(model,paths,changed,radius=.001){
   // Group each trim with its parent so it participates in that part's silhouette.
   const ids={Seat:'SeatSupport',Back:'Backrest',Leg1:'LegFL',Leg2:'LegFR',Leg3:'LegRL',Leg4:'LegRR'};
   const partRules=[];
+  const labelled=model.includes('class(ChairAssembly)');
   for(const [part,id] of Object.entries(ids)){
     const calls=names.filter(k=>k.startsWith(part)).map(k=>'[ Edge'+k+'(1) ]').join(' ');
+    if(labelled){
+      const end='[ [ '+part+' ] ] ]';
+      if(!model.includes(end))throw Error('Missing or previously edited chair owner '+id);
+      model=model.replace(end,'[ [ '+part+' ] '+calls+' ] ]');
+      continue;
+    }
     model=model.replace('[ '+part+' ]','[ '+id+' ]');
     partRules.push(id+' -> [ Object(id('+id+') name('+id+') class(ChairPart) taxonomy(Furniture Chair)) [ [ '+part+' ] '+calls+' ] ]');
   }

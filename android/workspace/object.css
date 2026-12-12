@@ -10,7 +10,7 @@
 #objectFlow .object-title label+label{flex:1.15}
 #objectFlow .object-title :is(input,select){width:100%;min-width:0;font-size:14px}
 #projectApp #objectSteps{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-top:15px;font-size:clamp(11px,3vw,14px);font-weight:650;text-align:center;color:var(--muted)}
-#objectSteps i{width:20%;position:absolute;top:-2px;color:var(--blue);transition:transform .25s ease;font-style:normal}
+#objectSteps i{width:20%;position:absolute;top:-2px;color:var(--blue);transition:none;font-style:normal}
 #objectSteps span{padding-bottom:8px;border-bottom:3px solid #e8effe}
 #objectSteps [aria-current=step]{color:var(--blue);border-color:var(--blue)}
 #objectFlow .run-state,#coachScore,#coachAdvice{padding:12px 14px;background:var(--tint);border-radius:14px;color:#1f419e;font-size:14px;line-height:1.5}
@@ -63,3 +63,18 @@
 #liveFeed{width:100%;border-radius:16px;background:#102040;min-height:160px;max-height:60dvh;object-fit:contain}
 #liveInfo{padding:12px}
 #objectWarnings{display:grid;gap:7px}
+#projectApp #evidenceCard{border:1px solid #cfdcff;background:#f6f9ff;border-radius:16px;padding:13px;display:grid;gap:7px;font-size:14px;overflow-wrap:anywhere}
+#evidenceCard strong{font-size:16px;color:#193f9d}
+#evidenceCard p{line-height:1.45}
+#projectApp #evidenceCard .object-row button:first-child,#projectApp #selectionModes [aria-pressed=true]{background:#204ced;color:white}
+#projectApp .fit-fold{background:#f6f8fd;color:#203f74;padding:11px 14px;border-radius:12px;font-size:14px}
+#referenceOptions label:not(.coach-switch){display:grid;gap:4px;margin-top:9px}
+#referenceOptions input:not([type=checkbox]),#projectGallery :is(input,select){width:100%;min-width:0;font-size:14px}
+#projectGallery .project-card{grid-template-columns:minmax(0,1fr)}
+#projectGallery .project-card img{object-fit:contain}
+#projectGallery .project-card button,#projectGallery .project-card strong,#fixActions button{overflow-wrap:anywhere}
+#projectApp #chairRecovery:empty,#projectApp #fixActions[hidden],#projectApp #selectionModes[hidden]{display:none}
+#outlineGuide,#draftScore{font-size:14px;line-height:1.45}
+#projectApp #outlineDialog .ai-layout>*{flex:none}
+#routeActions{margin:10px 0}
+#projectApp #projectResultText{padding:5px;font-size:13px}

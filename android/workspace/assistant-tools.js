@@ -38,7 +38,7 @@
     return {project:p.name,category:FitLabObject.types[p.category],depthRatio:p.objectDepth,issue:p.fitIssue,
       views:p.views.map((v,i)=>({view:i+1,name:v.name,origin:v.origin,role:v.role,angle:v.angle??FitLabObject.angles[i],
         overlap:r?.scores.find(s=>s.id===v.id)?.iou,grid:v.pixelField?.grid,traceCount:v.pixelField?.trace?.length})),
-      fit:r&&{mean:r.mean,method:r.method,warnings:r.warnings,attempts:r.attempts,units:'normalized to height 1'},
+      fit:r&&{evidence:r.evidence,next:r.next,mean:r.mean,method:r.method,warnings:r.warnings,attempts:r.attempts,units:'normalized to height 1'},
       hasDraft:!!r&&p.objectDraft?.id===r.id};
   }
   function summary(p){
@@ -50,7 +50,7 @@
         source:v.origin||'import',width:v.sourceWidth,height:v.sourceHeight,orbit:v.orbit,
         outline:v.outline.length,grid:v.pixelField?.grid,traceCount:v.pixelField?.trace?.length,
         overlap:r?.scores.find(s=>s.id===v.id)?.iou,estimatedMask:!!r?.views.find(w=>w.id===v.id)?.autoMask})),
-      fit:r?{kind:r===p.candidate?'candidate':'accepted',stale:r.inputRevision!==p.inputRevision,params:r.params,
+      fit:r?{evidence:r.evidence,suggestedYaw:r.suggestion?.angle,kind:r===p.candidate?'candidate':'accepted',stale:r.inputRevision!==p.inputRevision,params:r.params,
         fov:r.fov,loss:r.loss,attempts:r.attempts,bestIndex:r.bestIndex,warnings:r.nativeReport?.warnings,
         auditError:r.auditError}:null,fitIssue:p.fitIssue,curveCount:curves?.changed?.length,hasDraft:!!p.grammarDraft,
       motionKeys:p.motion?.frames?.length,nativeAudit:!!window.FitLabNative?.auditProject};

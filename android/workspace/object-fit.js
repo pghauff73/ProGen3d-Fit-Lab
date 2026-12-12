@@ -4,7 +4,7 @@
 ((scope)=>{
   'use strict';
   const types={auto:'Any object',hull:'Irregular / multi-part',round:'Round / turned',box:'Box / cabinet',flat:'Flat / relief',chair:'Chair · specialist'};
-  const labels={hull:'Multi-view hull',round:'Turned profile',box:'Solid box',flat:'Shallow relief'};
+  const labels={square:'Calibrated hull',hull:'Multi-view hull',round:'Turned profile',box:'Solid box',flat:'Shallow relief'};
   const angles=[0,90,180,-90,45,135,-135,-45];
   const number=x=>Number(x.toFixed(6));
   function measure({mask,w,h},angle,id){
@@ -65,8 +65,10 @@
   const rectangle=(x,z)=>[[-x,-z],[x,-z],[x,z],[-x,z]];
   function sections(views,method,count,depth){
     const front=views[0].aspect/2;
-    const side=views.find(v=>Math.abs(v.s)>.99);
-    const d=(depth||side?.aspect||front*(method==='flat'?.16:1.35))/2;
+    const side=views.slice(1).filter(v=>Math.abs(v.s)>.35).sort((a,b)=>Math.abs(b.s)-Math.abs(a.s))[0];
+    // A rectangular cross-section projects as W |cos yaw| + D |sin yaw|.
+    const sideDepth=side&&method==='box'?Math.max(.001,(side.aspect-2*front*Math.abs(side.c))/Math.abs(side.s)):side?.aspect;
+    const d=(depth||sideDepth||front*(method==='flat'?.16:1.35))/2;
     const pieces=[],active=new Map();
     for(let row=0;row<count;row++){
       const level=(row+.5)/count,low=number(1-(row+1)/count),high=number(1-row/count);
@@ -113,6 +115,7 @@
       const screen=polygon.map(([x,z])=>mid+height*(c*x+s*z));
       const x0=Math.round(Math.min(...screen)),x1=Math.round(Math.max(...screen));
       for(let y=top+Math.round((1-high)*height);y<top+Math.round((1-low)*height);y++){
+        if(y<0||y>=h){overflow+=x1-x0;continue}
         if(x0<0)overflow+=Math.min(x1,0)-x0;
         if(x1>w)overflow+=x1-Math.max(x0,w);
         if(x1>0&&x0<w)mask.fill(1,y*w+Math.max(0,x0),y*w+Math.min(w,x1));
@@ -131,12 +134,12 @@
     const methods=type==='auto'?['box','round','hull','flat']:[type];
     return methods.flatMap(m=>(m==='box'?[1]:[24,72]).map(n=>[m,n]));
   }
-  function grammar(pieces){
+  function grammar(pieces,unit='normalized height 1'){
     const rules=pieces.map(({low,high,polygon},i)=>{
       const polygonText=polygon.flatMap(([x,z])=>[number(x),number(-z)]).join(' ');
       return 'Slice'+i+' -> [ T(0 0 0) A(-90 0) !I(Loft(\n'+[low,high].map(y=>'  section('+number(y)+' Polygon '+polygonText+')').join('\n')+'\n  cap(all)) material(brownwalnutwood) 1 1) ]';
     });
-    return ['# Fit Lab · Y up · normalized height 1','Start -> ObjectModel','ObjectModel ->',
+    return ['# Fit Lab · Y up · '+unit,'Start -> ObjectModel','ObjectModel ->',
       '  Light(FitKey type(Directional) direction(.4 -.7 -1) lux(800) shadow(off))',
       '  '+pieces.map((_,i)=>'[ Slice'+i+' ]').join(' '),...rules].join('\n')+'\n';
   }
@@ -162,8 +165,8 @@
     for(let i=0;i<matches.length;i+=2){
       const low=Number(matches[i][1]),high=Number(matches[i+1][1]);
       const coords=matches[i][2].split(' ').map(Number);
-      if(!(low>=0&&low<high&&high<=5)||coords.length<6||coords.length%2||coords.length>64||
-        coords.some(x=>!Number.isFinite(x)||Math.abs(x)>10)||matches[i][2]!==matches[i+1][2])throw Error('Invalid bounds or mismatched profiles at Slice'+i/2);
+      if(!(low>=0&&low<high&&high<=1000)||coords.length<6||coords.length%2||coords.length>64||
+        coords.some(x=>!Number.isFinite(x)||Math.abs(x)>1000)||matches[i][2]!==matches[i+1][2])throw Error('Invalid bounds or mismatched profiles at Slice'+i/2);
       const polygon=[];
       for(let j=0;j<coords.length;j+=2)polygon.push([coords[j],-coords[j+1]]);
       const p=clean(polygon);

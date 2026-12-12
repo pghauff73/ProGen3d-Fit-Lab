@@ -40,6 +40,7 @@ window.FitLabAutoMask=(image,{general=false}={})=>{
       best={mask,w,h,merit,threshold,coverage:count/n};
     }
   }
+  if(best)best.noise=noise;
   if(general&&best){
     // Only fill enclosed specks. Background connected to the frame and large
     // through-holes (handles, rings) remain empty.
