@@ -31,8 +31,8 @@
 @media(max-width:800px){.curve-body{display:block;padding:6px}.curve-panel{margin-top:8px;padding:10px}.curve-body .lab-line{justify-content:space-between}.curve-body label{font-size:13px;gap:2px}}
 #exampleContent{min-height:0;flex:1}
 #exampleStatus{font-size:13px}
-.examples{margin:24px auto 16px}
-.examples h2{font:650 18px system-ui;color:#163750}
+.examples{width:100%;margin:24px 0 16px}
+.examples h2{padding-bottom:10px;font:650 18px system-ui;color:#163750}
 .example-choices{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr))}
 #projectListScreen .example-choices button{display:flex;flex-direction:column;gap:5px;align-items:flex-start;padding:14px;background:#fff;border:1px solid #b8cfda;border-radius:12px;text-align:left;color:#143854;cursor:pointer;white-space:normal}
 #projectListScreen .example-choices button:hover{background:#ecf7fa;border-color:#297089}

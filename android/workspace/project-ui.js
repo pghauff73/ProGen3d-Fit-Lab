@@ -1404,7 +1404,7 @@
     const curves=window.FitLabSavedCurves?.(p);
     if(curves && result===p.accepted){
       items.push(['Curve grammar',text('-curves.p3d',curves.after)]);
-      items.push(['Curve controls',text('-controls.json',JSON.stringify({version:1,controls:curves.paths,
+      items.push(['Curve controls',text('-controls.json',JSON.stringify({version:1,units:curves.units,controls:curves.paths,
         scores:curves.scores,changed:curves.changed,cameras:curves.views.map(v=>v.cam)}),'application/json')]);
     }
     const fields=FitLabFields.pack(p);

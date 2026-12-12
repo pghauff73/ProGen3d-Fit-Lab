@@ -5,7 +5,7 @@
   let model,project,photos=[],active=true,view=0,worker,epoch=0,serial=0,queryId=0,stamp;
   let orbit=false,yaw=-.61,pitch=.36,zoom=1,drag,locked=[];
   const status=s=>{$('curveMessage').textContent=s};
-  const identity=p=>JSON.stringify([p.inputRevision,p.accepted?.id,p.views.map(v=>[v.id,v.originalHash,v.pixelField?.revision])]);
+  const identity=p=>JSON.stringify([p.inputRevision,p.scaleMM,p.accepted?.id,p.views.map(v=>[v.id,v.originalHash,v.pixelField?.revision])]);
   const mean=rows=>{const valid=rows.filter(p=>p.n);return valid.length?valid.reduce((s,p)=>s+p.mean,0)/valid.length:null};
   function toggle(busy){
     for(const el of $('curveLocks').querySelectorAll('input'))el.disabled=busy;
@@ -180,7 +180,7 @@
         const r=project.accepted?.inputRevision===project.inputRevision?project.accepted:null;
         const params=r?.params||project.params,scale=r?.scale||(project.scaleMM?project.scaleMM/1000/params.width:1);
         data={locked,views:await Promise.all(project.views.map(input)),native:!!window.FitLabNative?.queryCurves,
-          params,poses:r?.poses,scale,fov:r?.fov||project.fov,refine:project.refine};
+          params,poses:r?.poses,scale,scaleMM:project.scaleMM,fov:r?.fov||project.fov,refine:project.refine};
       }else data={study:FitLabAssets.chair,locked};
       if(ticket!==epoch)return;
       const url=URL.createObjectURL(new Blob([FitLabAssets.solver],{type:'text/javascript'}));
@@ -197,7 +197,7 @@
         stop();
         if(data.error){status(data.error);return}
         if(project&&identity(project)!==stamp){status('Inputs changed. Run again.');return}
-        data.result.locked=[...locked];show(data.result);status('Review the projected curves before saving.');
+        data.result.locked=[...locked];show(data.result);status(project?'Review the projected curves before saving.':'Select a camera to compare the edges.');
       };
       worker.postMessage(data);
     }catch(e){if(ticket===epoch){stop();status(e.message)}}
@@ -239,7 +239,7 @@
   }
   $('curveDownload').onclick=()=>save('chair-'+(active?'fitted':'original')+'.p3d',active?model.after:model.grammar);
   $('curveWire').onclick=()=>save('curves.p3d',active?model.wireAfter:model.wire);
-  $('curveControls').onclick=()=>save('curve-controls.json',JSON.stringify({version:1,controls:active?model.paths:model.original,
+  $('curveControls').onclick=()=>save('curve-controls.json',JSON.stringify({version:1,units:model.units,controls:active?model.paths:model.original,
     scores:model.scores,changed:model.changed,cameras:model.views.map(v=>v.cam)},null,2));
   $('curveRun').onclick=run;
   $('curveCompare').onclick=()=>{active=!active;toggle(false);review()};

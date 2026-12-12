@@ -20,7 +20,7 @@ function study(data,locked){
   const {paths,views,wire,grammar}=data;
   const fit=assess(paths,views,locked);
   return {...fit,original:paths,views:annotate(views,paths),adjusted:annotate(views,fit.paths).map(v=>v.projected),
-    grammar,after:exportCurves(grammar,fit.paths),wire,wireAfter:exportCurves(wire,fit.paths),kind:'study'};
+    grammar,after:exportCurves(grammar,fit.paths),wire,wireAfter:exportCurves(wire,fit.paths),kind:'study',units:'nominal front width'};
 }
 function maskFor(v,mesh,fov){
   if(!v.target)return null;
@@ -28,9 +28,9 @@ function maskFor(v,mesh,fov){
   return Chair.score(ids,v.target,v.exclude);
 }
 async function projectFit(input){
-  const {views,scale,native,locked}=input;
+  const {views,native,locked}=input;
   if(views.filter(v=>v.role==='fit').length<2)throw Error('Select at least two Fit photos from different angles.');
-  let {params,fov,poses}=input;
+  let {params,fov,poses,scale}=input;
   const outlined=views.filter(v=>v.target);
   let initialization=poses?'Saved pose and geometry':'Project shape and camera settings';
   if(!poses&&outlined.filter(v=>v.role==='fit').length>=2){
@@ -38,6 +38,9 @@ async function projectFit(input){
     const work=outlined.map(v=>({...v,camera:Chair.cameraFromOrbit(v.orbit),excluded:v.exclude}));
     const seed=Chair.fit({views:work,parameters:params,scale:1,fov,refine:input.refine});
     params=seed.params;fov=seed.fov;
+    // The outline solution can change seat width. Scale the solved chair and
+    // camera translations together to retain the user's physical measurement.
+    if(input.scaleMM)scale=input.scaleMM/1000/params.width;
     poses=Object.fromEntries(Object.entries(seed.poses).map(([k,cam])=>[k,{
       eye:cam.eye.map(x=>x*scale),lookat:cam.lookat.map(x=>x*scale)}]));
     initialization='Fitted using chair outlines';
@@ -58,7 +61,7 @@ async function projectFit(input){
   const grammar=Chair.grammar(params,scale);
   const after=writeChair(grammar,fit.paths,fit.changed,.001*scale);
   return {...fit,original:paths,views:annotate(measured,paths),adjusted:annotate(measured,fit.paths).map(v=>v.projected),
-    kind:'project',grammar,after,initialization,params,fov,scale,native};
+    kind:'project',grammar,after,initialization,params,fov,scale,native,units:input.scaleMM?'metres':'relative units'};
 }
 onmessage=async({data})=>{
   if('owners' in data){resolveOwner?.(data.owners);return}
