@@ -132,7 +132,7 @@
       (worse.length?' · Higher error in views '+worse.join(', '):'');
     $('curveNote').textContent=project?model.initialization+'. '+(model.native?'Native screen-array':'Browser')+
       ' depth checks. Project edges come from working previews and linked original-resolution trace points. Base IoU excludes added sweeps. Verify camera alignment before saving.':
-      model.validation?'The ten fixed cameras test edge handles. With all curves unlocked, leaving out one camera at a time scored 2.04 px against 2.02 px for the original. Keep the original for new views.':
+      model.validation?'The ten fixed cameras test edge handles. With all curves unlocked, leaving out one camera at a time scored 2.03 px against 2.02 px for the original. Keep the original for new views.':
       'The ten views use fixed cameras and nominal scale. With all curves unlocked, withholding each camera in turn raised mean error from 2.02 to 2.82 px. Keep the original for new views. Mask IoU and withheld scores apply only to the unlocked fit.';
     if(project){
       const gate=FitEvidence.curveDecision(model);
@@ -144,8 +144,8 @@
     model=r;active=true;surface=faces(r);
     $('curveConsensus').checked=!!r.validation;
     $('curveEvidence').textContent=r.validation?
-      (r.changed.length?'Supported '+r.changed.length+' of '+Object.keys(r.validation).length+' proposed curves. ':'Original retained. ')+
-      'Each curve needs three fitting cameras. Controls JSON includes the tests.':
+      (r.changed.length?'Supported '+r.changed.length+' of '+Object.keys(r.validation).length+' proposed curves. ':'No proposed curves passed. Original retained. ')+
+      'Each curve needs at least three fitting cameras and a gain on every omitted camera. Controls JSON includes the tests.':
       'Exploratory fit. Enable cross-checking to test each curve with one fitting camera left out.';
     const decision=FitEvidence.curveDecision(r);
     $('curveKeep').textContent=decision.passed?'Save verified curves':'Save as draft';

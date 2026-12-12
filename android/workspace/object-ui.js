@@ -222,7 +222,7 @@
         if(sources.length>1&&sources.some(v=>v.angle==null))warnings.push('Some angles follow photo order. Check the labels below.');
       }
       if(sources.length<p.views.length)warnings.push('AI concepts excluded.');
-      const options=p.square?[['square',32],['square',64]]:fit.candidates(p.category);
+      const options=p.square?[['square',32],['square',64]]:fit.candidates(p.category,train);
       for(const [method,count] of options){
         if(method==='round'&&p.objectDepth)continue;
         await move(2,'Testing '+fit.labels[method].toLowerCase()+' · '+count+(count===1?' level…':' levels…'));
@@ -238,7 +238,7 @@
           $('objectLog').append(text('li',fit.labels[method]+' · '+pct(trial.mean)));
         }catch(error){attempts.push({method,count,error:error.message})}
       }
-      const best=trials.sort((a,b)=>b.merit-a.merit)[0];
+      const best=fit.choose(trials);
       if(!best)throw Error(attempts[0]?.error||'No usable geometry. Check outlines and angles.');
       await move(3,'Checking the exported geometry on fit and reserved photos…');
       if(best.mean<.38)throw Error('Overlap is below 38%. Check view order and retake cropped photos.');
@@ -255,7 +255,7 @@
       if(!evidence.checkCount)warnings.push('No independent check. Reserve a separate view before approval.');
       else if(evidence.novel==null)warnings.push('The check direction repeats a fitting view.');
       await move(4,'Validating and saving the P3D object grammar…');
-      const suggestion=E.suggest(views,trials);
+      const suggestion=E.suggest(views,[best,...trials.filter(t=>t!==best)]);
       if(suggestion.disagreement>.15&&!p.square)
         warnings.push('Different shapes match these photos. Take a '+suggestion.angle+'° check photo before trusting the shape.');
       const solid={...best,pieces,uncertain,id:crypto.randomUUID(),revision:rev,scores,warnings,attempts,evidence,

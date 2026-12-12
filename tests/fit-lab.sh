@@ -9,13 +9,17 @@ with sync_playwright() as p: print(p.chromium.executable_path)')}"
 mkdir -p "$temp/base"
 export BASE_CHAIR_OUTPUT="$temp/base/chair.p3d"
 export FITLAB_CHROMIUM="$CHROMIUM" CURVE_OUTPUT="$temp/chair.p3d" CLOCK_OUTPUT="$temp/time.p3d" OBJECT_OUTPUT="$temp/object.p3d"
-node --test pixel-field/ridge.test.mjs pixel-field/tests/*.test.mjs android/tests/lighting.test.mjs android/tests/production.test.mjs android/tests/object.test.mjs android/tests/evidence.test.mjs android/tests/dimensions.test.mjs
+node --test android/tests/precision.test.mjs pixel-field/ridge.test.mjs pixel-field/tests/*.test.mjs android/tests/lighting.test.mjs android/tests/production.test.mjs android/tests/object.test.mjs android/tests/evidence.test.mjs android/tests/dimensions.test.mjs
 node pixel-field/study-material.mjs > "$temp/material.csv"
 cmp "$temp/material.csv" docs/pixel-field/material-study.csv
 node pixel-field/study-material.mjs --module > "$temp/profiles.js"
 cmp "$temp/profiles.js" pixel-field/chair-profiles.js
 node pixel-field/study-noise.mjs > "$temp/study.csv"
 cmp "$temp/study.csv" docs/pixel-field/noise-study.csv
+node pixel-field/study-noise.mjs --adaptive > "$temp/adaptive.csv"
+cmp "$temp/adaptive.csv" android/studies/1.5/noise.csv
+node pixel-field/study-material.mjs --robust > "$temp/robust.csv"
+cmp "$temp/robust.csv" android/studies/1.5/material.csv
 node android/tests/field-records.test.mjs
 node android/tests/pixel-neighbors.test.mjs
 node screen-array/tests/curve-check.mjs

@@ -1,0 +1,21 @@
+task,scenario,method,n,rmse,failed,unit
+grey card,clean,one reading,200,0.005532382949159674,0,linear RGB
+grey card,clean,five readings,200,0.0037857471350794774,0,linear RGB
+grey card,one contaminated,one reading,200,0.02984739259484592,0,linear RGB
+grey card,one contaminated,five readings,200,0.003786123392094064,0,linear RGB
+ridge,clean,5,24,0.01927015670027924,0,px
+ridge,clean,5,24,1.5898899289096144,0,deg
+ridge,jitter,5,24,0.07675734360031816,0,px
+ridge,jitter,5,24,3.207719336490527,0,deg
+ridge,clean,9,24,0.013369630120330874,0,px
+ridge,clean,9,24,0.42937158143607046,0,deg
+ridge,jitter,9,24,0.04641522302249082,0,px
+ridge,jitter,9,24,1.1927384758328123,0,deg
+ridge,clean,13,24,0.01251425027836734,0,px
+ridge,clean,13,24,0.1546511360331881,0,deg
+ridge,jitter,13,24,0.04692842875263033,0,px
+ridge,jitter,13,24,0.6232449889192618,0,deg
+ridge,clean,17,24,0.011651612517104937,0,px
+ridge,clean,17,24,0.09586448875078718,0,deg
+ridge,jitter,17,24,0.02881926035287929,0,px
+ridge,jitter,17,24,0.4476543511671563,0,deg

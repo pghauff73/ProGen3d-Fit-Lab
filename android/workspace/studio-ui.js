@@ -199,6 +199,20 @@
     };
     box.append(node('p','Neutral card · enter all three sRGB levels or leave blank.'));
     const fields=['Red','Green','Blue'].map((s,i)=>input('Card'+i,s,5,250,cal?.card?.[i]));
+    const repeat=node('details'),samples=node('textarea'),useMedian=node('button','Use median RGB'),message=node('p');
+    repeat.append(node('summary','Repeated grey card readings'),
+      node('p','Paste one RGB triplet per line from the same evenly lit card. Use 3–25 readings.'));
+    samples.id='stCardRows';samples.placeholder='142 120 111';samples.rows=4;
+    samples.setAttribute('aria-label','Neutral card readings');samples.style.cssText='width:100%;box-sizing:border-box';
+    useMedian.id='stUseMedian';message.role='status';
+    useMedian.onclick=()=>{
+      try{
+        const triple=FitNeutralCard(samples.value);
+        fields.forEach((n,i)=>n.value=triple[i]);
+        message.textContent='Median '+triple.join(' / ')+'. Choose Calibrate to apply.';
+      }catch(e){message.textContent=e.message}
+    };
+    repeat.append(samples,useMedian,message);box.append(repeat);
     const run=node('button','Calibrate'),undo=node('button','Undo');
     run.id='stCalibrate';undo.id='stUncalibrate';undo.disabled=!cal;
     const status=node('p');status.id='stCalStatus';status.role='status';

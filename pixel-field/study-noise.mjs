@@ -19,7 +19,7 @@ const sites=JSON.parse(python('import csv,json,sys;print(json.dumps(list(csv.Dic
 const clear=n=>Number.isFinite(n)?Number(n.toFixed(6)):'';
 const rows=[];
 function measure(im,view,site,kind,x,y,angle){
-  const a=studyNoise(im,x,y,'luma',5,.9);
+  const a=studyNoise(im,x,y,'luma',5,.9,process.argv.includes('--adaptive'));
   const grid=sampleNeighborhood(im,x,y,9,'signed_x_median',angle,'pixel_area');
   const b=seamNoise(grid);
   const c=a.center,s=a.summary;

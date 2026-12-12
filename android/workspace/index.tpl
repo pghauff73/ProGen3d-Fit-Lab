@@ -166,10 +166,12 @@
     </div>
     <div class="object-row" id="routeActions"><button id="changeRoute">Switch fitting method</button><button id="addCheck">Add check view</button></div>
     <label class="coach-switch"><input id="projectAuto"  type="checkbox"> Fit automatically after adding views</label>
+    <label id="precisionRow" class="coach-switch"><input type="checkbox" id="usePrecision"> Refine visible chair edges and cameras</label>
     <label class="project-field">Subject selection
       <select id="selectionMethod">
         <option value="auto">Automatic · offline</option>
         <option value="neural">Cluttered scene · local model</option>
+        <option value="classic">Automatic · 1.4 masks</option>
         <option value="contrast">Plain background · fast</option>
       </select>
     </label>
@@ -538,9 +540,15 @@
 </dialog>
 <script>/* @include lab-assets.js */</script>
 <script id="projectWorkerSource" type="text/plain">/* @include chair-model.js */
+/* @include polish.js */
 self.onmessage = ({data}) => {
   try {
     const result = self.FitLabChair[data.automatic?'search':'fit'](data, (done,total,label,viewId,best) => postMessage({done,total,label,viewId,best}));
+    if(data.automatic&&data.views.some(v=>v.detail)){
+      postMessage({total:6,done:5,label:'Checking visible edges and camera alignment'});
+      try{postMessage({result:FitPolishCandidate(result,data.views)});return}
+      catch{result.edgeWarning='Edge pass unavailable. Kept the first fit.'}
+    }
     postMessage({result});
   } catch (error) {
     postMessage({error:error.message});
@@ -561,6 +569,7 @@ self.onmessage = ({data}) => {
 <script>/* @include evidence.js */</script>
 <script>/* @include reference-camera.js */</script>
 <script>/* @include selection.js */</script>
+<script>/* @include supports.js */</script>
 <script>/* @include foreground.js */</script>
 <script>/* @include inspect.js */</script>
 <script>/* @include dimensions.js */</script>
@@ -572,6 +581,7 @@ self.onmessage = ({data}) => {
 <script>/* @include curve-ui.js */</script>
 <script>/* @include examples.js */</script>
 <script id="referenceWorker" type="text/plain">/* @include reference-worker.js */</script>
+<script>/* @include card.js */</script>
 <script>/* @include studio-ui.js */</script>
 <script>/* @include browser-camera.js */</script>
 <script>/* @include object-ui.js */</script>

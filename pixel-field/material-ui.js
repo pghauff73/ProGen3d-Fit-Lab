@@ -52,7 +52,7 @@ export function materialPanel(save,redraw){
   function display(){
     const preset=chairProfiles[id('name').value],paired=id('type').value==='repeat';
     const records=entries();
-    model=preset||fitMaterial(records);
+    model=preset||fitMaterial(records,id('robust').checked);
     id('type').disabled=!!preset;
     id('editing').hidden=!!preset;
     id('capture').hidden=id('discard').hidden=!paired;
@@ -89,6 +89,7 @@ export function materialPanel(save,redraw){
     option.disabled=!model||report.channel==='luma';
     if(option.disabled&&option.selected)document.getElementById('noise-metric').value='error';
   }
+  id('robust').onchange=()=>{display();redraw()};
   function action(fn){
     try{fn();saveLibrary();display();redraw()}catch(e){status(e.message)}
   }

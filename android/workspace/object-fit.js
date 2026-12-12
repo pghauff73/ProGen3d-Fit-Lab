@@ -130,9 +130,19 @@
     const mean=scores.reduce((n,s)=>n+s.iou,0)/scores.length;
     return {method,count,pieces,mean,scores,merit:mean-.00008*pieces.length};
   }
-  function candidates(type){
+  function candidates(type,train=[]){
     const methods=type==='auto'?['box','round','hull','flat']:[type];
-    return methods.flatMap(m=>(m==='box'?[1]:[24,72]).map(n=>[m,n]));
+    // A native-height pass keeps thin ledges that can fall between levels.
+    // Align to the finest source mask. sections() coalesces equal neighbours.
+    const rows=Math.min(224,Math.max(0,...train.map(v=>v.height)));
+    const levels=rows>72?[24,72,rows]:[24,72];
+    return methods.flatMap(m=>(m==='box'?[1]:levels).map(n=>[m,n]));
+  }
+  function choose(trials){
+    const peak=Math.max(...trials.map(t=>t.merit));
+    // Preserve generation order for ties between different shape families.
+    return trials.filter(t=>t.merit>=peak-.0005)
+      .sort((a,b)=>a.pieces.length-b.pieces.length||b.merit-a.merit)[0];
   }
   function grammar(pieces,unit='normalized height 1'){
     const rules=pieces.map(({low,high,polygon},i)=>{
@@ -186,5 +196,5 @@
     if(compact(grammar(pieces))!==src)throw Error('Keep the emitted rules and number format. Use up to six decimal places.');
     return pieces;
   }
-  scope.FitLabObject={parse,measure,project,fit,types,labels,angles,candidates,grammar,mesh,obj};
+  scope.FitLabObject={parse,measure,project,fit,types,labels,angles,candidates,choose,grammar,mesh,obj};
 })(globalThis);

@@ -160,6 +160,8 @@
     guide();$('projectName').value=p.name;
     $('projectAuto').checked=!!p.automatic;
     $('selectionMethod').value=p.selectionMethod||'auto';
+    $('precisionRow').hidden=general(p);
+    $('usePrecision').checked=p.precision!==false;
     $('viewsHint').textContent=general(p)?'Keep the object upright. Use front, right, rear, left, then diagonals. Change the angles below if needed.':'Keep the seat, back and feet visible.';
     if(general(p))window.ObjectFlow?.render(p);
     $('projectAdd').disabled=p.views.length>=8||Boolean(openImport);
@@ -414,6 +416,9 @@
   $('objectCapture').onclick=$('projectCamera').onclick=()=>startImport('photos',true);
   $('objectAdd').onclick=()=>startImport('photos');
   $('modelNotices').onclick=()=>exportArtifact({name:'Fit-Lab-offline-licences.txt',data:FitLabAssets.foreground.notices,type:'text/plain'});
+  $('usePrecision').onchange=()=>{
+    const p=session.project;p.precision=$('usePrecision').checked;revise(p);
+  };
   $('selectionMethod').onchange=()=>{
     const p=session.project;p.selectionMethod=$('selectionMethod').value;revise(p);
   };
@@ -873,6 +878,12 @@
         button('Remove',()=>{p.views.splice(p.views.indexOf(issue),1);session.view=p.views[0]?.id;invalidatePatch(issue.id,true);revise(p)}));
     }
     const warning=[];
+    if(r?.edgeWarning)warning.push(r.edgeWarning);
+    if(r?.precision){
+      const a=r.precision;
+      log.append(e('p','Outline score at 224 px · '+percent(a.qualityBefore)+' → '+percent(a.qualityAfter)+' · '+a.tested+' starts'));
+      if(a.verdict!=='improved')warning.push(a.verdict==='retained'?'Kept the first fit. Reserved views did not confirm the improvement.':'Edge refinement needs a fresh check view.');
+    }
     if(r?.attempts){
       log.append(e('strong','Search results · lower loss is better'));
       r.attempts.forEach(({label,loss,error,tested,fov},i)=>{
@@ -967,11 +978,16 @@
           view.maskSkipped=true;continue;
         }
         view.autoMask=maskPNG(estimate.mask,estimate.w,estimate.h);
-        view.segmentation={method:estimate.method||'Contrast / manual',ambiguity:estimate.ambiguity,threshold:estimate.threshold,coverage:estimate.coverage,reasons:estimate.reasons,cropped:estimate.cropped};
+        view.segmentation={method:estimate.method||'Contrast / manual',ambiguity:estimate.ambiguity,tracks:estimate.tracks?.length||0,threshold:estimate.threshold,coverage:estimate.coverage,reasons:estimate.reasons,cropped:estimate.cropped};
       }
       const {target,excluded}=await rasterForView(view,image,w,h);
       if(!target)throw Error('The outline for '+view.name+' is incomplete. Add at least three points.');
-      views.push({id:view.id,role:view.role,orbit:view.orbit,camera:chair.cameraFromOrbit(view.orbit),
+      let detail;
+      if(automatic&&project.precision!==false&&!view.fixtureMask&&view.role==='fit'){
+        const dw=Math.max(32,Math.min(380,Math.round(224*image.naturalWidth/image.naturalHeight)));
+        detail={w:dw,h:224,...await rasterForView(view,image,dw,224)};
+      }
+      views.push({id:view.id,role:view.role,detail,orbit:view.orbit,camera:chair.cameraFromOrbit(view.orbit),
         width:w,height:h,target,excluded,marks:view.landmarks});
     }
     const failed=snapshots.find(v=>v.maskSkipped&&v.role==='fit');
@@ -1012,7 +1028,7 @@
         if(data.error){failFit(data.error);return}
         const {params,fov,poses,scores,loss,completed,attempts,bestIndex}=data.result,scale=fitScale(p,params);
         const candidate=p.candidate={id:crypto.randomUUID(),inputRevision,params,fov,scale,scores,loss,completed,
-          attempts,bestIndex,refined:automatic?bestIndex!==0:p.refine,views:snapshots,units:units(p),patch:structuredClone(p.patch),
+          attempts,bestIndex,precision:data.result.precision,edgeWarning:data.result.edgeWarning,refined:automatic?bestIndex!==0:p.refine,views:snapshots,units:units(p),patch:structuredClone(p.patch),
           poses:Object.fromEntries(Object.entries(poses).map(([id,pose])=>[id,
             {eye:pose.eye.map(x=>x*scale),lookat:pose.lookat.map(x=>x*scale)}]))};
         const measured=scores.map(s=>{
@@ -1761,7 +1777,7 @@
       faces.some((l,i)=>l.slice(2).split(' ').some((v,j)=>+v!==parsed.triangles[i].v[j]+1)))
       throw Error('P3D and OBJ differ. Verify scale and retry the fit.');
     const items=[['OBJ mesh',obj],['P3D grammar',grammar]];
-    if(result.attempts)items.push(['Fit attempts',text('-search.json',JSON.stringify({attempts:result.attempts,bestIndex:result.bestIndex}),'application/json')]);
+    if(result.attempts)items.push(['Fit attempts',text('-search.json',JSON.stringify({attempts:result.attempts,bestIndex:result.bestIndex,precision:result.precision,edgeWarning:result.edgeWarning}),'application/json')]);
     if(p.motion)items.push(['Motion keyframes',text('-motion.json',JSON.stringify(p.motion),'application/json')]);
     if(p.grammarDraft?.base===result.id)items.push(['Edited draft',text('-draft.p3d',p.grammarDraft.text)]);
     const curves=window.FitLabSavedCurves?.(p);

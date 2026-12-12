@@ -1,5 +1,7 @@
 # ProGen3D Fit Lab for Android
 
+Fit Lab 1.5 refines visible chair edges, retries uncertain cameras, preserves thin sections and adds adaptive noise forecasts. Read the [accuracy report and replay instructions](ACCURACY-1.5.md) for component scores, validation and rollback.
+
 Fit Lab 1.4 adds offline foreground selection for cluttered scenes, physical dimension checks, camera cross-checks for Bézier handles and Android device diagnostics. See [the measurements and limitations](FIELD-TESTS.md).
 
 Fit Lab 1.3 adds subject correction, separate check photos, reference-square calibration and safer chair exports. Read the [capture guide](OBJECTS.md), [implementation plan](ACCURACY-PLAN.md) and [test results](ACCURACY.md).

@@ -71,10 +71,10 @@ export function noisePanel(readPatch,save){
       el('threshold').reportValidity();el('threshold').value=report?.threshold??5;
       return render();
     }
-    const key=[state.request,Math.round(point.x),Math.round(point.y),el('channel').value,threshold,coverage].join('|');
+    const key=[state.request,Math.round(point.x),Math.round(point.y),el('channel').value,threshold,coverage,el('predictor').value].join('|');
     if(key!==cacheKey){
       const patch=readPatch(40,{x:Math.round(point.x),y:Math.round(point.y)});
-      report=studyNoise(patch.data,patch.x,patch.y,el('channel').value,threshold,coverage);
+      report=studyNoise(patch.data,patch.x,patch.y,el('channel').value,threshold,coverage,el('predictor').value==='adapt');
       cacheKey=key;
       const {summary:s,center:p,available}=report;
       number('status','Source ('+Math.round(point.x)+', '+Math.round(point.y)+') · '+report.train+
@@ -110,7 +110,7 @@ export function noisePanel(readPatch,save){
     el('export').disabled=!report.available;
     drawMap();
   }
-  for(const id of ['channel','threshold','coverage'])el(id).onchange=render;
+  for(const id of ['channel','threshold','coverage','predictor'])el(id).onchange=render;
   el('metric').onchange=()=>{if(state)drawMap()};
   el('export').onclick=()=>save(noiseCSV(report,state.point),'noise-'+report.channel,state.neighborhood.samplingMethod);
   el('seam-export').onclick=()=>{

@@ -36,7 +36,7 @@ export function observeMaterial(a,b=null){
   });
   return {kind:b?'repeat':'spatial',source:a.source,other:b?.source,x:a.x,y:a.y,stats};
 }
-export function fitMaterial(records){
+export function fitMaterial(records,robust=false){
   if(!records.length)return null;
   if(records.some(r=>r.kind!==records[0].kind))throw Error('Keep repeat and spatial observations separate.');
   const channels=[0,1,2].map(k=>{
@@ -52,7 +52,19 @@ export function fitMaterial(records){
       candidates.push({a:avg(p=>p.signal*p.variance)/avg(p=>p.signal**2),b:0});
     }
     const loss=m=>avg(p=>(p.variance-m.a*p.signal-m.b)**2);
-    const best=candidates.sort((a,b)=>loss(a)-loss(b))[0];
+    let best=candidates.sort((a,b)=>loss(a)-loss(b))[0];
+    if(robust&&a.length>=6){
+      // With six or more patches, compare the constrained fit to the
+      // leave-one-patch-out solutions by trimmed squared error in predicted standard deviation.
+      const robustLoss=m=>{
+        const errors=a.map(p=>Math.abs(Math.sqrt(p.variance)-Math.sqrt(m.a*p.signal+m.b))).sort((x,y)=>x-y);
+        return errors.slice(0,-1).reduce((x,y)=>x+y*y,0);
+      };
+      for(let i=0;i<a.length;i++){
+        const trial=fitMaterial(records.filter((_,j)=>j!==i)).channels[k];
+        if(robustLoss(trial)<robustLoss(best)*.9)best=trial;
+      }
+    }
     return {...best,min,max,constant:max-min<.025,n:sw};
   });
   return {kind:records[0].kind,patches:records.length,channels};

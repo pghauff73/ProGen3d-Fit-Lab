@@ -22,12 +22,34 @@
     const equations=[[g*h,-dot(u,z)+g*h],[g*g-h*h,dot(z,z)-h*h-dot(u,u)+g*g]];
     return {u,z,t:[x,y,1],equations,p};
   }
-  function calibrate(views,side,manual){
+  function calibrate(views,side,manual,robust=true){
     if(!(side>0&&side<=8))throw Error('Enter square side divided by object height, up to 8.');
     const fits=views.filter(v=>v.role==='fit'),maps=fits.map(homography);
     if(fits.length<2)throw Error('Use at least two fitting views for square calibration.');
     let num=0,den=0;
     for(const m of maps)for(const [a,b] of m.equations){num+=a*b;den+=a*a}
+    // Bound the leverage of an inaccurately picked square. Each camera
+    // gets one residual for its two metric constraints, including both axes.
+    if(robust&&!manual&&maps.length>=4&&den>1e-9){
+      const median=v=>v.sort((a,b)=>a-b)[Math.floor(v.length/2)];
+      const rows=maps.map(m=>{
+        const [[a,b],[c,d]]=m.equations;
+        const D=4*a*a+c*c;
+        return {D,N:4*a*b+c*d,a,b,c,d};
+      });
+      const gauge=median(rows.map(r=>r.D));
+      let q=median(rows.filter(r=>r.D>1e-10).map(r=>r.N/r.D));
+      for(let i=0;i<5&&q>0&&gauge>1e-9;i++){
+        for(const r of rows)r.error=Math.hypot(2*(r.a*q-r.b),r.c*q-r.d);
+        const scale=Math.max(1e-10,median(rows.map(r=>r.error))*1.6);
+        num=den=0;
+        for(const r of rows){
+          const wt=1/(1+(r.error/scale)**2)/Math.max(gauge,r.D);
+          num+=wt*r.N;den+=wt*r.D;
+        }
+        q=num/den;
+      }
+    }
     const f=manual? .5/Math.tan(manual*Math.PI/360):den>1e-9?Math.sqrt(num/den):NaN;
     const fov=2*Math.atan(.5/f)*180/Math.PI;
     if(!(fov>=12&&fov<=125))throw Error('Lens estimate is unstable. Include an oblique view or enter vertical FOV.');

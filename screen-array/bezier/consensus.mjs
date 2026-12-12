@@ -35,9 +35,11 @@ export function consensus3d(paths,views,locked=[]){
     for(const t of [.125,.25,.5,.75,1]){
       const losses=folds.map(f=>f.loss(t));
       const delta=losses.map((l,i)=>l-gain[i]);
-      if(delta.filter(d=>d<0).length<Math.ceil(2*folds.length/3))continue;
+      if(delta.filter(d=>d<0).length<folds.length)continue;
       const after=avg(losses);
-      if(after>=record.after-.005||after>=record.before-.02||Math.max(...delta)>.12)continue;
+      // With few independent cameras a single negative transfer can
+      // remove the apparent gain. Require a win on every training fold.
+      if(after>=record.after-.005||after>=record.before-.025||Math.max(...delta)>-.005)continue;
       Object.assign(record,{step:t,after,worstChange:Math.max(...delta),reason:'Supported'});
     }
     if(record.step){

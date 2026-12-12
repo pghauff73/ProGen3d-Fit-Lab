@@ -80,11 +80,11 @@
       add(i-320);add(i+320);
     }
   }
-  async function predict(image,v,general=true){
+  async function predict(image,v,general=true,classic=false){
     const id=v.originalHash||v.url||image.currentSrc;
-    const key=id&&general+'|'+id;
+    const key=id&&general+'|'+classic+'|'+id;
     if(key&&cache.has(key))return cache.get(key);
-    const {w,h}=FitSelection.pixels(image);
+    const field=FitSelection.pixels(image),{w,h}=field;
     const work=chain.then(async()=>{
       const out=await run(input(image));
       if(!general){
@@ -92,12 +92,20 @@
         let last=out.length-1;while(last>=0&&out[last]<=.55)last--;
         const bottom=last/out.length;
         if(top>.31&&top<.54)await supplement(image,out,0,.55);
-        if(bottom>.47&&bottom<.74)await supplement(image,out,.38,.62);
+        if(bottom>.47&&bottom<.74){
+          const extra=out.slice();
+          await supplement(image,extra,.38,.62);
+          // Reject a broad lower extension such as a cast shadow.
+          let area=0,added=0,central=0;
+          out.forEach((p,i)=>{if(p>.26)area++;else if(extra[i]>.26){added++;if(i<out.length*.58)central++}});
+          if(classic||central>added*.15||added<area*.20)out.set(extra);
+        }
       }
       return out;
     });
     chain=work.catch(()=>{});
-    const result=process(await work,w,h,general ? .5 : .26);
+    let result=process(await work,w,h,general ? .5 : .26);
+    if(!general&&!classic)result=FitSupports(field,result);
     if(key){
       if(cache.size>=12)cache.delete(cache.keys().next().value);
       cache.set(key,result);
@@ -112,7 +120,7 @@
     if(mode==='contrast'||(mode!=='neural'&&fast&&!fast.suspect&&fast.noise<35&&!fast.cropped))return fast;
     if(FitSelection.quality(FitSelection.pixels(image)).contrast<4)return fast;
     try{
-      const result=await predict(image,v,general);
+      const result=await predict(image,v,general,mode==='classic');
       return FitSelection.mask(image,v,general,result);
     }catch(e){
       if(!fast)return null;
