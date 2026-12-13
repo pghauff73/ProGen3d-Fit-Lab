@@ -42,7 +42,8 @@ import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 /** Bundled Fit Lab workspace with a local, user-directed Save document action. */
-public final class FitLabActivity extends Activity {
+public final class FitLabActivity extends com.progen3d.security.LicensedActivity {
+    @Override protected String product() { return "fit-android"; }
     private static final String LOCAL_ORIGIN = "https://fitlab.invalid/";
     private static final int SAVE_DOCUMENT = 73;
     private static final int PICK_PATCH_PHOTOS = 74;
@@ -76,8 +77,8 @@ public final class FitLabActivity extends Activity {
     }
 
     @Override
-    protected void onCreate(Bundle state) {
-        super.onCreate(state);
+    protected void openWorkspace(Bundle state) {
+
         int paper = Color.rgb(238, 245, 249);
         getWindow().setBackgroundDrawable(new ColorDrawable(paper));
         getWindow().setStatusBarColor(paper);
